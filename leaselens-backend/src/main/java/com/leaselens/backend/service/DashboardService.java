@@ -69,7 +69,7 @@ public class DashboardService {
                         .multiply(BigDecimal.valueOf(100))
                         .divide(BigDecimal.valueOf(totalUnits), 2, RoundingMode.HALF_UP);
 
-        YearMonth tenantMonth = referenceMonth;
+        YearMonth tenantMonth = YearMonth.now();
         long newTenantsThisMonth = leaseRepository.countNewActiveTenantsByAssetManagerId(
                 userId, tenantMonth.atDay(1), tenantMonth.plusMonths(1).atDay(1));
 
