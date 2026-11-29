@@ -50,7 +50,7 @@ function KpiCard({ variant, data, loading }) {
       <article className="kpi-card occupancy-card">
         <span className="kpi-label occupancy-label">OCCUPANCY RATE</span>
         <strong className="kpi-value occupancy-value tabular">{occupancy}</strong>
-        <span className="occupancy-subtext">5-year avg unit occupancy</span>
+        <span className="occupancy-subtext">Current unit occupancy</span>
       </article>
     )
   }
