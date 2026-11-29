@@ -28,15 +28,23 @@ public interface PropertyRepository extends JpaRepository<Property, Integer> {
     @Query(value = """
             SELECT p.id AS "propertyId",
                    p.name AS "propertyName",
-                   COALESCE(SUM(l.initial_rent_amount), 0) AS "monthlyRent"
+                   COALESCE(SUM(COALESCE(latest_rr.amount_due, l.initial_rent_amount)), 0) AS "monthlyRent"
             FROM properties p
             JOIN leases l ON l.property_id = p.id
+            LEFT JOIN LATERAL (
+                SELECT rr.amount_due
+                FROM rent_roll rr
+                WHERE rr.lease_id = l.id
+                  AND rr.due_date <= CURRENT_DATE
+                ORDER BY rr.due_date DESC, rr.id DESC
+                LIMIT 1
+            ) latest_rr ON TRUE
             WHERE p.asset_manager_id = :userId
               AND l.status = 'ACTIVE'
               AND l.start_date <= CURRENT_DATE
               AND l.end_date >= CURRENT_DATE
             GROUP BY p.id, p.name
-            ORDER BY SUM(l.initial_rent_amount) DESC NULLS LAST, p.id
+            ORDER BY SUM(COALESCE(latest_rr.amount_due, l.initial_rent_amount)) DESC NULLS LAST, p.id
             LIMIT 5
             """, nativeQuery = true)
     List<TopRevenuePropertyProjection> findTopRevenuePropertiesByAssetManagerId(
