@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,8 +31,6 @@ import java.util.Set;
 public class DevDataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevDataSeeder.class);
-    private static final LocalDate REFERENCE_DATE = LocalDate.of(2026, 11, 27);
-    private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 11, 27, 12, 0);
 
     private static final List<String> PROPERTY_TYPES = List.of(
             "Office", "Industrial / Logistics", "Retail", "Medical");
@@ -128,8 +127,11 @@ public class DevDataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        User elena = ensureUser("Elena Vance", "elena.vance@gmail.com", "elena123");
-        User marcus = ensureUser("Marcus Sterling", "marcus.sterling@gmail.com", "marcus123");
+        LocalDate currentDate = LocalDate.now();
+        YearMonth currentMonth = YearMonth.now();
+        LocalDateTime createdAt = LocalDateTime.now();
+        User elena = ensureUser("Elena Vance", "elena.vance@gmail.com", "elena123", createdAt);
+        User marcus = ensureUser("Marcus Sterling", "marcus.sterling@gmail.com", "marcus123", createdAt);
 
         if (propertyRepository.count() != 0) {
             log.info("Development data seeding skipped because properties already exist.");
@@ -138,7 +140,7 @@ public class DevDataSeeder implements CommandLineRunner {
 
         Random random = new Random(42L);
         Map<String, Integer> typeIds = ensurePropertyTypes();
-        List<PropertyDraft> propertyDrafts = createProperties(typeIds, elena, marcus, random);
+        List<PropertyDraft> propertyDrafts = createProperties(typeIds, elena, marcus, random, createdAt);
         List<UnitDraft> unitDrafts = createUnits(propertyDrafts, random);
 
         propertyRepository.saveAll(propertyDrafts.stream().map(PropertyDraft::property).toList());
@@ -148,34 +150,36 @@ public class DevDataSeeder implements CommandLineRunner {
         }
         unitRepository.saveAll(units);
 
-        List<Tenant> tenants = createTenants(random);
+        List<Tenant> tenants = createTenants(random, createdAt);
         tenantRepository.saveAll(tenants);
 
-        List<LeasePlan> leasePlans = createLeasePlans(unitDrafts, tenants, random);
+        List<LeasePlan> leasePlans = createLeasePlans(
+                unitDrafts, tenants, random, currentDate, currentMonth, createdAt);
         leaseRepository.saveAll(leasePlans.stream().map(LeasePlan::lease).toList());
         List<LeaseUnit> leaseUnits = createLeaseUnits(leasePlans);
         leaseUnitRepository.saveAll(leaseUnits);
 
-        Map<Integer, IndexationDue> indexations = createIndexations(leasePlans, random);
+        Map<Integer, IndexationDue> indexations = createIndexations(leasePlans, random, currentDate);
         List<IndexationDue> indexationRows = new ArrayList<>(indexations.values());
         indexationDueRepository.saveAll(indexationRows);
 
-        List<LeaseExpiry> expiries = createLeaseExpiries(leasePlans);
+        List<LeaseExpiry> expiries = createLeaseExpiries(leasePlans, currentDate);
         leaseExpiryRepository.saveAll(expiries);
 
-        List<RenewalDeadline> renewals = createRenewalDeadlines(leasePlans, random);
+        List<RenewalDeadline> renewals = createRenewalDeadlines(leasePlans, random, currentDate);
         renewalDeadlineRepository.saveAll(renewals);
 
-        List<BreakDeadline> breaks = createBreakDeadlines(leasePlans, random);
+        List<BreakDeadline> breaks = createBreakDeadlines(leasePlans, random, currentDate);
         breakDeadlineRepository.saveAll(breaks);
 
-        Map<Integer, List<RentRoll>> rentRollByLease = createRentRoll(leasePlans, indexations, random);
+        Map<Integer, List<RentRoll>> rentRollByLease =
+                createRentRoll(leasePlans, indexations, random, currentMonth, currentDate);
         List<RentRoll> rentRollRows = rentRollByLease.values().stream()
                 .flatMap(List::stream)
                 .toList();
         rentRollRepository.saveAll(rentRollRows);
 
-        List<RentArrears> arrears = createArrears(rentRollByLease);
+        List<RentArrears> arrears = createArrears(rentRollByLease, currentDate);
         rentArrearsRepository.saveAll(arrears);
 
         log.info("Development data seeded: {} properties, {} units, {} tenants, {} leases, "
@@ -184,10 +188,10 @@ public class DevDataSeeder implements CommandLineRunner {
                 rentRollRows.size(), arrears.size());
     }
 
-    private User ensureUser(String username, String email, String rawPassword) {
+    private User ensureUser(String username, String email, String rawPassword, LocalDateTime createdAt) {
         return userRepository.findByEmail(email).orElseGet(() ->
                 userRepository.save(new User(null, username, email,
-                        passwordEncoder.encode(rawPassword), CREATED_AT)));
+                        passwordEncoder.encode(rawPassword), createdAt)));
     }
 
     private Map<String, Integer> ensurePropertyTypes() {
@@ -215,7 +219,8 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     private List<PropertyDraft> createProperties(
-            Map<String, Integer> typeIds, User elena, User marcus, Random random) {
+            Map<String, Integer> typeIds, User elena, User marcus, Random random,
+            LocalDateTime createdAt) {
         List<PropertyDraft> drafts = new ArrayList<>(120);
         String[] featuredNames = {
                 "Apex Tower",
@@ -250,7 +255,7 @@ public class DevDataSeeder implements CommandLineRunner {
             Integer managerId = portfolio == 0 ? elena.getId()
                     : portfolio == 1 ? marcus.getId() : null;
             Property property = new Property(null, name, address, city, typeIds.get(typeName),
-                    managerId, BigDecimal.ZERO.setScale(2), 0, CREATED_AT);
+                    managerId, BigDecimal.ZERO.setScale(2), 0, createdAt);
             drafts.add(new PropertyDraft(property, typeName, i));
         }
         return drafts;
@@ -367,7 +372,7 @@ public class DevDataSeeder implements CommandLineRunner {
         return Math.max(1, index / (type.equals("Office") ? 2 : 4) + 1);
     }
 
-    private List<Tenant> createTenants(Random random) {
+    private List<Tenant> createTenants(Random random, LocalDateTime createdAt) {
         List<Tenant> tenants = new ArrayList<>(580);
         for (int i = 0; i < 580; i++) {
             String prefix = COMPANY_PREFIXES.get(i % COMPANY_PREFIXES.size());
@@ -378,15 +383,16 @@ public class DevDataSeeder implements CommandLineRunner {
                     + LAST_NAMES.get(random.nextInt(LAST_NAMES.size()));
             String email = "leasing@" + slug + ".com";
             String phone = "+1 (" + PHONE_AREA_CODES.get(i % PHONE_AREA_CODES.size())
-                    + ") 555-" + String.format(Locale.ROOT, "%04d", 1000 + i);
+                    + ") 555-" + String.format(Locale.ROOT, "%04d", (1000 + i) % 10_000);
             String taxId = String.format(Locale.ROOT, "%02d-%07d", 10 + i % 90, 1_000_000 + i);
-            tenants.add(new Tenant(null, company, contact, email, phone, taxId, CREATED_AT));
+            tenants.add(new Tenant(null, company, contact, email, phone, taxId, createdAt));
         }
         return tenants;
     }
 
     private List<LeasePlan> createLeasePlans(
-            List<UnitDraft> unitDrafts, List<Tenant> tenants, Random random) {
+            List<UnitDraft> unitDrafts, List<Tenant> tenants, Random random,
+            LocalDate currentDate, YearMonth currentMonth, LocalDateTime createdAt) {
         Map<Integer, List<UnitDraft>> byProperty = new LinkedHashMap<>();
         for (UnitDraft draft : unitDrafts) {
             if (draft.unit().getStatus().equals("OCCUPIED")) {
@@ -396,6 +402,8 @@ public class DevDataSeeder implements CommandLineRunner {
         }
 
         List<LeasePlan> plans = new ArrayList<>();
+        Map<Integer, Integer> activeLeasesByManager = new HashMap<>();
+        Map<Integer, Integer> newTenantIndexByManager = new HashMap<>();
         for (List<UnitDraft> occupiedUnits : byProperty.values()) {
             Collections.shuffle(occupiedUnits, random);
             for (int i = 0; i < occupiedUnits.size();) {
@@ -406,15 +414,26 @@ public class DevDataSeeder implements CommandLineRunner {
                     leasedUnits.add(occupiedUnits.get(i++).unit());
                 }
                 int durationDays = sampleDurationDays(random);
-                int elapsedDays = random.nextInt(Math.min(durationDays - 1, 1_800) + 1);
-                LocalDate startDate = REFERENCE_DATE.minusDays(elapsedDays);
+                int elapsedDays = random.nextInt(durationDays);
+                Integer managerId = first.property().getAssetManagerId();
+                int managerLeaseIndex = activeLeasesByManager.merge(managerId, 1, Integer::sum) - 1;
+                boolean startsThisMonth = managerId != null && managerLeaseIndex % 12 == 0;
+                LocalDate startDate = startsThisMonth
+                        ? currentMonth.atDay(1).plusDays(
+                                random.nextInt(currentDate.getDayOfMonth()))
+                        : currentDate.minusDays(elapsedDays);
                 LocalDate endDate = startDate.plusDays(durationDays);
                 BigDecimal rent = rentForUnits(leasedUnits, first.typeName(), random, first.propertyIndex());
+                int tenantIndex = random.nextInt(tenants.size());
+                if (startsThisMonth) {
+                    int newTenantIndex = newTenantIndexByManager.merge(managerId, 1, Integer::sum) - 1;
+                    tenantIndex = newTenantIndex % tenants.size();
+                }
                 Lease lease = new Lease(null, first.property().getId(),
-                        tenants.get(random.nextInt(tenants.size())).getId(), startDate, endDate, rent,
+                        tenants.get(tenantIndex).getId(), startDate, endDate, rent,
                         rent.multiply(BigDecimal.valueOf(2 + random.nextInt(2)))
                                 .setScale(2, RoundingMode.HALF_UP),
-                        "ACTIVE", CREATED_AT);
+                        "ACTIVE", createdAt);
                 plans.add(new LeasePlan(lease, leasedUnits, true, durationDays));
             }
         }
@@ -438,7 +457,7 @@ public class DevDataSeeder implements CommandLineRunner {
                     tenants.get(random.nextInt(tenants.size())).getId(), startDate, endDate, rent,
                     rent.multiply(BigDecimal.valueOf(2 + random.nextInt(2)))
                             .setScale(2, RoundingMode.HALF_UP),
-                    "EXPIRED", CREATED_AT);
+                    "EXPIRED", createdAt);
             plans.add(new LeasePlan(lease, List.of(unit), false, durationDays));
         }
         return plans;
@@ -470,7 +489,7 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     private Map<Integer, IndexationDue> createIndexations(
-            List<LeasePlan> plans, Random random) {
+            List<LeasePlan> plans, Random random, LocalDate currentDate) {
         Map<Integer, IndexationDue> indexations = new LinkedHashMap<>();
         for (LeasePlan plan : plans) {
             if (plan.durationDays() <= 365 || random.nextDouble() >= 0.35) {
@@ -484,21 +503,21 @@ public class DevDataSeeder implements CommandLineRunner {
             BigDecimal newRent = lease.getInitialRentAmount()
                     .multiply(BigDecimal.ONE.add(percentage.movePointLeft(2)))
                     .setScale(2, RoundingMode.HALF_UP);
-            String status = dateStatus(indexationDate, 90);
+            String status = dateStatus(indexationDate, 90, currentDate);
             indexations.put(lease.getId(), new IndexationDue(null, lease.getId(),
                     notificationDeadline, indexationDate, percentage, newRent, status));
         }
         return indexations;
     }
 
-    private List<LeaseExpiry> createLeaseExpiries(List<LeasePlan> plans) {
+    private List<LeaseExpiry> createLeaseExpiries(List<LeasePlan> plans, LocalDate currentDate) {
         List<LeaseExpiry> expiries = new ArrayList<>();
         for (LeasePlan plan : plans) {
             if (!plan.active()) {
                 continue;
             }
             LocalDate expiry = plan.lease().getEndDate();
-            long daysUntil = ChronoUnit.DAYS.between(REFERENCE_DATE, expiry);
+            long daysUntil = ChronoUnit.DAYS.between(currentDate, expiry);
             String status = daysUntil <= 30 ? "URGENT"
                     : daysUntil <= 90 ? "ACTION_REQUIRED"
                     : daysUntil <= 180 ? "UPCOMING" : "MONITOR";
@@ -508,7 +527,7 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     private List<RenewalDeadline> createRenewalDeadlines(
-            List<LeasePlan> plans, Random random) {
+            List<LeasePlan> plans, Random random, LocalDate currentDate) {
         List<RenewalDeadline> renewals = new ArrayList<>();
         for (LeasePlan plan : plans) {
             if (!plan.active() || random.nextDouble() >= 0.20) {
@@ -516,8 +535,8 @@ public class DevDataSeeder implements CommandLineRunner {
             }
             LocalDate effectiveDate = plan.lease().getEndDate();
             LocalDate decisionDeadline = effectiveDate.minusDays(90 + random.nextInt(91));
-            String status = decisionDeadline.isBefore(REFERENCE_DATE) ? "OVERDUE"
-                    : ChronoUnit.DAYS.between(REFERENCE_DATE, decisionDeadline) <= 60
+            String status = decisionDeadline.isBefore(currentDate) ? "OVERDUE"
+                    : ChronoUnit.DAYS.between(currentDate, decisionDeadline) <= 60
                     ? "DUE" : "UPCOMING";
             renewals.add(new RenewalDeadline(null, plan.lease().getId(), decisionDeadline,
                     effectiveDate, status));
@@ -526,7 +545,7 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     private List<BreakDeadline> createBreakDeadlines(
-            List<LeasePlan> plans, Random random) {
+            List<LeasePlan> plans, Random random, LocalDate currentDate) {
         List<BreakDeadline> breaks = new ArrayList<>();
         for (LeasePlan plan : plans) {
             if (plan.durationDays() < 730 || random.nextDouble() >= 0.15) {
@@ -535,8 +554,8 @@ public class DevDataSeeder implements CommandLineRunner {
             LocalDate effectiveDate = plan.lease().getStartDate().plusDays(plan.durationDays() / 2L);
             LocalDate windowStart = effectiveDate.minusDays(30);
             LocalDate windowEnd = effectiveDate.plusDays(30);
-            String status = REFERENCE_DATE.isBefore(windowStart) ? "UPCOMING"
-                    : REFERENCE_DATE.isAfter(windowEnd) ? "PASSED" : "IN_WINDOW";
+            String status = currentDate.isBefore(windowStart) ? "UPCOMING"
+                    : currentDate.isAfter(windowEnd) ? "PASSED" : "IN_WINDOW";
             breaks.add(new BreakDeadline(null, plan.lease().getId(), windowStart, windowEnd,
                     effectiveDate, status));
         }
@@ -544,15 +563,19 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     private Map<Integer, List<RentRoll>> createRentRoll(
-            List<LeasePlan> plans, Map<Integer, IndexationDue> indexations, Random random) {
+            List<LeasePlan> plans, Map<Integer, IndexationDue> indexations, Random random,
+            YearMonth currentMonth, LocalDate currentDate) {
         Map<Integer, List<RentRoll>> rowsByLease = new LinkedHashMap<>();
-        LocalDate firstDueDate = LocalDate.of(2025, 12, 1);
+        YearMonth firstMonth = currentMonth.minusMonths(11);
         for (LeasePlan plan : plans) {
             Lease lease = plan.lease();
             IndexationDue indexation = indexations.get(lease.getId());
             List<RentRoll> leaseRows = new ArrayList<>();
             for (int month = 0; month < 12; month++) {
-                LocalDate dueDate = firstDueDate.plusMonths(month);
+                LocalDate dueDate = firstMonth.plusMonths(month).atDay(1);
+                if (dueDate.isAfter(currentDate)) {
+                    continue;
+                }
                 if (dueDate.isBefore(lease.getStartDate()) || dueDate.isAfter(lease.getEndDate())) {
                     continue;
                 }
@@ -573,7 +596,8 @@ public class DevDataSeeder implements CommandLineRunner {
                     status = "PARTIAL";
                     BigDecimal paidRatio = BigDecimal.valueOf(40 + random.nextInt(41), 2);
                     amountPaid = amountDue.multiply(paidRatio).setScale(2, RoundingMode.HALF_UP);
-                    paymentDate = dueDate.plusDays(1 + random.nextInt(12));
+                    paymentDate = minDate(
+                            dueDate.plusDays(1 + random.nextInt(12)), currentDate);
                 } else {
                     status = "PAID";
                     amountPaid = amountDue;
@@ -587,7 +611,8 @@ public class DevDataSeeder implements CommandLineRunner {
         return rowsByLease;
     }
 
-    private List<RentArrears> createArrears(Map<Integer, List<RentRoll>> rowsByLease) {
+    private List<RentArrears> createArrears(
+            Map<Integer, List<RentRoll>> rowsByLease, LocalDate currentDate) {
         List<RentArrears> arrears = new ArrayList<>();
         for (Map.Entry<Integer, List<RentRoll>> entry : rowsByLease.entrySet()) {
             List<RentRoll> unpaidRows = entry.getValue().stream()
@@ -604,19 +629,23 @@ public class DevDataSeeder implements CommandLineRunner {
                     .map(RentRoll::getDueDate)
                     .min(LocalDate::compareTo)
                     .orElseThrow();
-            int daysOverdue = Math.toIntExact(ChronoUnit.DAYS.between(defaultDate, REFERENCE_DATE));
+            int daysOverdue = Math.toIntExact(ChronoUnit.DAYS.between(defaultDate, currentDate));
             arrears.add(new RentArrears(null, entry.getKey(), defaultDate, daysOverdue, owed,
                     defaultDate.plusDays(30), "OPEN"));
         }
         return arrears;
     }
 
-    private String dateStatus(LocalDate date, int dueWithinDays) {
-        if (date.isBefore(REFERENCE_DATE)) {
+    private String dateStatus(LocalDate date, int dueWithinDays, LocalDate currentDate) {
+        if (date.isBefore(currentDate)) {
             return "COMPLETED";
         }
-        return ChronoUnit.DAYS.between(REFERENCE_DATE, date) <= dueWithinDays
+        return ChronoUnit.DAYS.between(currentDate, date) <= dueWithinDays
                 ? "DUE" : "UPCOMING";
+    }
+
+    private LocalDate minDate(LocalDate first, LocalDate second) {
+        return first.isBefore(second) ? first : second;
     }
 
     private int sampleDurationDays(Random random) {
