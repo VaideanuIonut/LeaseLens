@@ -2,5 +2,45 @@ package com.leaselens.backend.repository;
 
 import com.leaselens.backend.entity.Property;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
-public interface PropertyRepository extends JpaRepository<Property, Integer> {}
+import java.util.List;
+
+public interface PropertyRepository extends JpaRepository<Property, Integer> {
+    long countByAssetManagerId(Integer assetManagerId);
+
+    @Query("""
+            SELECT COUNT(p)
+            FROM Property p
+            WHERE p.assetManagerId = :userId
+              AND EXISTS (
+                  SELECT l.id
+                  FROM Lease l
+                  WHERE l.propertyId = p.id
+                    AND l.status = 'ACTIVE'
+              )
+            """)
+    long countActivePropertiesByAssetManagerId(@Param("userId") Integer userId);
+
+    @Query(value = """
+            SELECT p.id AS "propertyId",
+                   p.name AS "propertyName",
+                   COALESCE(SUM(l.initial_rent_amount), 0) AS "monthlyRent"
+            FROM properties p
+            JOIN leases l ON l.property_id = p.id
+            WHERE p.asset_manager_id = :userId
+              AND l.status = 'ACTIVE'
+            GROUP BY p.id, p.name
+            ORDER BY SUM(l.initial_rent_amount) DESC NULLS LAST, p.id
+            LIMIT 5
+            """, nativeQuery = true)
+    List<TopRevenuePropertyProjection> findTopRevenuePropertiesByAssetManagerId(
+            @Param("userId") Integer userId);
+
+    interface TopRevenuePropertyProjection {
+        Integer getPropertyId();
+        String getPropertyName();
+        java.math.BigDecimal getMonthlyRent();
+    }
+}
