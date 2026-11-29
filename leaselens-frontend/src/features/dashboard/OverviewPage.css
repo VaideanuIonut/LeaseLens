@@ -372,6 +372,44 @@
   padding: 20px 15px 24px;
 }
 
+.overview-status {
+  margin: -8px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.overview-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 14px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  color: #991b1b;
+  background: #fef2f2;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.overview-error button {
+  flex-shrink: 0;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  padding: 5px 10px;
+  color: #991b1b;
+  background: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overview-error button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .hero-banner {
   position: relative;
   height: 138px;
@@ -489,6 +527,11 @@
   font-weight: 700;
 }
 
+.kpi-card:nth-child(3) .kpi-value {
+  font-size: clamp(20px, 2vw, 27px);
+  white-space: nowrap;
+}
+
 .kpi-subtext {
   position: absolute;
   bottom: 12px;
@@ -560,14 +603,6 @@
   font-size: 10.5px;
 }
 
-.occupancy-spark {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 100%;
-  height: 42px;
-}
-
 .chart-grid {
   grid-template-columns: 1.05fr 0.95fr 1.05fr;
 }
@@ -594,8 +629,23 @@
 }
 
 .rent-chart-wrap {
+  position: relative;
   height: 210px;
   margin-top: 0;
+}
+
+.chart-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .chart-legend {
@@ -729,6 +779,7 @@
 }
 
 .revenue-chart-wrap {
+  position: relative;
   width: 100%;
   height: 222px;
   margin: 8px 0 0;

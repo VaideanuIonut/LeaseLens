@@ -1,20 +1,30 @@
 import { Building2, UsersRound } from 'lucide-react'
 
-function Sparkline({ variant }) {
-  if (variant === 'tenants') {
-    return (
-      <svg className="kpi-sparkline" viewBox="0 0 220 42" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="tenantsSpark" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0D9488" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#0D9488" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d="M0 35 C28 35 32 29 58 31 C82 34 104 25 128 24 C154 23 172 27 220 14 L220 42 L0 42Z" fill="url(#tenantsSpark)" />
-        <path d="M0 35 C28 35 32 29 58 31 C82 34 104 25 128 24 C154 23 172 27 220 14" fill="none" stroke="#94A3B8" strokeWidth="1.5" />
-      </svg>
-    )
-  }
+const integerFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const currencyFormatter = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+})
+
+function formatNumber(value, formatter = integerFormatter) {
+  return Number.isFinite(value) ? formatter.format(value) : '—'
+}
+
+function Sparkline({ values }) {
+  const validValues = values.filter(Number.isFinite)
+  if (validValues.length < 2) return null
+
+  const min = Math.min(...validValues)
+  const max = Math.max(...validValues)
+  const range = max - min || 1
+  const points = validValues.map((value, index) => {
+    const x = (index / (validValues.length - 1)) * 220
+    const y = 34 - ((value - min) / range) * 22
+    return `${x},${y}`
+  })
+  const line = points.join(' ')
+  const fill = `0,42 ${line} 220,42`
 
   return (
     <svg className="kpi-sparkline" viewBox="0 0 220 42" preserveAspectRatio="none" aria-hidden="true">
@@ -24,36 +34,54 @@ function Sparkline({ variant }) {
           <stop offset="100%" stopColor="#0D9488" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d="M0 29 C45 22 70 31 112 28 C158 24 178 24 220 20 L220 42 L0 42Z" fill="url(#rentSpark)" />
-      <path d="M0 29 C45 22 70 31 112 28 C158 24 178 24 220 20" fill="none" stroke="#CBD5E1" strokeWidth="1.5" />
+      <polygon points={fill} fill="url(#rentSpark)" />
+      <polyline points={line} fill="none" stroke="#CBD5E1" strokeWidth="1.5" />
     </svg>
   )
 }
 
-function KpiCard({ variant }) {
+function KpiCard({ variant, data, loading }) {
   if (variant === 'occupancy') {
+    const occupancy = Number.isFinite(data?.occupancyRate)
+      ? `${data.occupancyRate.toFixed(2)}%`
+      : '—'
+
     return (
       <article className="kpi-card occupancy-card">
         <span className="kpi-label occupancy-label">OCCUPANCY RATE</span>
-        <strong className="kpi-value occupancy-value tabular">55.96%</strong>
-        <span className="occupancy-subtext">5-year avg unit occupancy</span>
-        <svg className="occupancy-spark" viewBox="0 0 220 42" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 38 C44 34 80 31 112 30 C154 28 186 17 220 10 L220 42 L0 42Z" fill="rgba(255,255,255,0.12)" />
-          <path d="M0 38 C44 34 80 31 112 30 C154 28 186 17 220 10" fill="none" stroke="rgba(255,255,255,0.34)" strokeWidth="1.5" />
-        </svg>
+        <strong className="kpi-value occupancy-value tabular">{occupancy}</strong>
+        <span className="occupancy-subtext">Current unit occupancy</span>
       </article>
     )
   }
 
   const content = {
-    properties: { label: 'TOTAL PROPERTIES', value: '101', subtext: '27 currently active', icon: Building2 },
-    tenants: { label: 'ACTIVE TENANTS', value: '642', subtext: '+8 this month', icon: UsersRound },
-    rent: { label: 'AVG. MONTHLY COLLECTED RENT (12M)', value: '$318,400', subtext: null, icon: null },
+    properties: {
+      label: 'TOTAL PROPERTIES',
+      value: formatNumber(data?.totalProperties),
+      subtext: loading ? 'Loading…' : `${formatNumber(data?.activeProperties)} currently active`,
+      icon: Building2,
+    },
+    tenants: {
+      label: 'ACTIVE TENANTS',
+      value: formatNumber(data?.activeTenants),
+      subtext: loading ? 'Loading…' : `+${formatNumber(data?.newTenantsThisMonth)} this month`,
+      icon: UsersRound,
+    },
+    rent: {
+      label: 'AVG. MONTHLY COLLECTED RENT (12M)',
+      value: formatNumber(data?.avgMonthlyCollectedRent, currencyFormatter),
+      subtext: null,
+      icon: null,
+    },
   }[variant]
   const Icon = content.icon
+  const rentTrend = Array.isArray(data?.monthlyRentTrend)
+    ? data.monthlyRentTrend.map((item) => item?.collectedRent).filter(Number.isFinite)
+    : []
 
   return (
-    <article className="kpi-card">
+    <article className={`kpi-card${loading ? ' is-loading' : ''}`}>
       <span className="kpi-label">{content.label}</span>
       {Icon && (
         <span className="kpi-icon" aria-hidden="true"><Icon size={17} strokeWidth={1.7} /></span>
@@ -64,7 +92,7 @@ function KpiCard({ variant }) {
           ? <span className="kpi-pill">{content.subtext}</span>
           : <span className="kpi-subtext">{content.subtext}</span>
       )}
-      {(variant === 'tenants' || variant === 'rent') && <Sparkline variant={variant} />}
+      {variant === 'rent' && <Sparkline values={rentTrend} />}
     </article>
   )
 }
