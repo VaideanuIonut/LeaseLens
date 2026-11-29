@@ -12,6 +12,8 @@ public interface LeaseRepository extends JpaRepository<Lease, Integer> {
             SELECT COUNT(DISTINCT l.tenantId)
             FROM Lease l
             WHERE l.status = 'ACTIVE'
+              AND l.startDate <= CURRENT_DATE
+              AND l.endDate >= CURRENT_DATE
               AND l.propertyId IN (
                   SELECT p.id
                   FROM Property p
@@ -24,6 +26,8 @@ public interface LeaseRepository extends JpaRepository<Lease, Integer> {
             SELECT COUNT(DISTINCT l.tenantId)
             FROM Lease l
             WHERE l.status = 'ACTIVE'
+              AND l.startDate <= CURRENT_DATE
+              AND l.endDate >= CURRENT_DATE
               AND l.startDate >= :monthStart
               AND l.startDate < :nextMonthStart
               AND l.propertyId IN (
@@ -46,6 +50,8 @@ public interface LeaseRepository extends JpaRepository<Lease, Integer> {
             JOIN properties p ON p.id = l.property_id
             WHERE p.asset_manager_id = :userId
               AND l.status = 'ACTIVE'
+              AND l.start_date <= CURRENT_DATE
+              AND l.end_date >= CURRENT_DATE
             """, nativeQuery = true)
     LeaseDurationCounts getActiveLeaseDurationCountsByAssetManagerId(
             @Param("userId") Integer userId);

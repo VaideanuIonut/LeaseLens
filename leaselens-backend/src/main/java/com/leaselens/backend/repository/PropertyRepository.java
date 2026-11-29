@@ -19,6 +19,8 @@ public interface PropertyRepository extends JpaRepository<Property, Integer> {
                   FROM Lease l
                   WHERE l.propertyId = p.id
                     AND l.status = 'ACTIVE'
+                    AND l.startDate <= CURRENT_DATE
+                    AND l.endDate >= CURRENT_DATE
               )
             """)
     long countActivePropertiesByAssetManagerId(@Param("userId") Integer userId);
@@ -31,6 +33,8 @@ public interface PropertyRepository extends JpaRepository<Property, Integer> {
             JOIN leases l ON l.property_id = p.id
             WHERE p.asset_manager_id = :userId
               AND l.status = 'ACTIVE'
+              AND l.start_date <= CURRENT_DATE
+              AND l.end_date >= CURRENT_DATE
             GROUP BY p.id, p.name
             ORDER BY SUM(l.initial_rent_amount) DESC NULLS LAST, p.id
             LIMIT 5

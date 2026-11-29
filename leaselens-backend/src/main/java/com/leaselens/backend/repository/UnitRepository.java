@@ -17,15 +17,16 @@ public interface UnitRepository extends JpaRepository<Unit, Integer> {
             """)
     long countByAssetManagerId(@Param("userId") Integer userId);
 
-    @Query("""
-            SELECT COUNT(u)
-            FROM Unit u
-            WHERE u.status = 'OCCUPIED'
-              AND u.propertyId IN (
-                  SELECT p.id
-                  FROM Property p
-                  WHERE p.assetManagerId = :userId
-              )
-            """)
+    @Query(value = """
+            SELECT COUNT(DISTINCT lu.unit_id)
+            FROM lease_units lu
+            JOIN leases l ON l.id = lu.lease_id
+            JOIN units u ON u.id = lu.unit_id
+            JOIN properties p ON p.id = u.property_id
+            WHERE p.asset_manager_id = :userId
+              AND l.status = 'ACTIVE'
+              AND l.start_date <= CURRENT_DATE
+              AND l.end_date >= CURRENT_DATE
+            """, nativeQuery = true)
     long countOccupiedByAssetManagerId(@Param("userId") Integer userId);
 }
