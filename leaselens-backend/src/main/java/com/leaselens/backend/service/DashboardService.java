@@ -52,10 +52,7 @@ public class DashboardService {
                 .orElseThrow(() -> new UsernameNotFoundException("Authenticated user not found"));
         Integer userId = user.getId();
 
-        LocalDate latestDueDate = rentRollRepository.findLatestDueDate();
-        YearMonth referenceMonth = latestDueDate == null
-                ? YearMonth.now()
-                : YearMonth.from(latestDueDate);
+        YearMonth referenceMonth = YearMonth.now();
         LocalDate twelveMonthStart = referenceMonth.minusMonths(11).atDay(1);
         LocalDate nextMonthStart = referenceMonth.plusMonths(1).atDay(1);
         BigDecimal collectedRent = rentRollRepository.sumAmountPaidByAssetManagerIdBetween(

@@ -10,9 +10,6 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface RentRollRepository extends JpaRepository<RentRoll, Integer> {
-    @Query("SELECT MAX(r.dueDate) FROM RentRoll r")
-    LocalDate findLatestDueDate();
-
     @Query(value = """
             SELECT COALESCE(SUM(rr.amount_paid), 0)
             FROM rent_roll rr
