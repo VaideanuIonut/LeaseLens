@@ -16,7 +16,7 @@ function getAuthToken() {
   return localStorage.getItem('leaselens_token') || sessionStorage.getItem('leaselens_token')
 }
 
-export async function getJson(path, { signal } = {}) {
+export async function getJson(path, { signal, allowArray = false } = {}) {
   const token = getAuthToken()
   const headers = { Accept: 'application/json' }
   if (token) headers.Authorization = `Bearer ${token}`
@@ -26,7 +26,7 @@ export async function getJson(path, { signal } = {}) {
     response = await fetch(`${API_URL}${path}`, { method: 'GET', headers, signal })
   } catch (error) {
     if (signal?.aborted) throw error
-    throw new Error('Unable to reach the dashboard service. Check your connection and try again.', { cause: error })
+    throw new Error('Unable to reach the API service. Check your connection and try again.', { cause: error })
   }
 
   const contentType = response.headers.get('content-type') || ''
@@ -36,16 +36,20 @@ export async function getJson(path, { signal } = {}) {
     try {
       data = await response.json()
     } catch (error) {
-      throw new Error('The dashboard service returned an invalid response.', { cause: error })
+      throw new Error('The API service returned an invalid response.', { cause: error })
     }
   }
 
   if (!response.ok) {
-    throw new Error(data?.message || data?.error || `Dashboard request failed (${response.status}).`)
+    if (response.status === 401) {
+      throw new Error('Your session has expired. Please sign in again.')
+    }
+    throw new Error(data?.message || data?.error || `API request failed (${response.status}).`)
   }
 
-  if (!contentType.includes('application/json') || !data || typeof data !== 'object' || Array.isArray(data)) {
-    throw new Error('The dashboard service returned an invalid response.')
+  if (!contentType.includes('application/json') || !data || typeof data !== 'object'
+    || (!allowArray && Array.isArray(data))) {
+    throw new Error('The API service returned an invalid response.')
   }
 
   return data
