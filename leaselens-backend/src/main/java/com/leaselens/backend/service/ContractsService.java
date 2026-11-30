@@ -242,9 +242,20 @@ public class ContractsService {
             long durationDays = ChronoUnit.DAYS.between(lease.getStartDate(), lease.getEndDate());
             boolean expired = isExpired(lease, today);
             boolean active = isActive(lease, today);
-            String status = expired ? "EXPIRED"
-                    : active && !lease.getEndDate().isAfter(today.plusDays(90))
-                    ? "EXPIRING_SOON" : "ACTIVE";
+            String status;
+            if (expired) {
+                status = "EXPIRED";
+            } else if (active) {
+                status = !lease.getEndDate().isAfter(today.plusDays(90))
+                        ? "EXPIRING_SOON" : "ACTIVE";
+            } else if (lease.getStartDate() != null
+                    && lease.getStartDate().isAfter(today)
+                    && "ACTIVE".equalsIgnoreCase(lease.getStatus())) {
+                status = "UPCOMING";
+            } else {
+                status = lease.getStatus() == null || lease.getStatus().isBlank()
+                        ? "INACTIVE" : lease.getStatus().toUpperCase(Locale.ROOT);
+            }
             Long remainingDays = expired ? null
                     : Math.max(0, ChronoUnit.DAYS.between(today, lease.getEndDate()));
             BigDecimal totalArea = leaseUnitList.stream()

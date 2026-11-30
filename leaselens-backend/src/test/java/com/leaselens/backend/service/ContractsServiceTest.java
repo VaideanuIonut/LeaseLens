@@ -107,6 +107,23 @@ class ContractsServiceTest {
     }
 
     @Test
+    void listLabelsFutureDatedActiveLeaseAsUpcoming() {
+        LocalDate today = LocalDate.now();
+        Lease lease = new Lease(13, 5, 6, today.plusDays(30), today.plusDays(200),
+                new BigDecimal("1250.00"), new BigDecimal("2500.00"), "ACTIVE", null);
+        stubSummary(1, 0, 0);
+        when(contractsQueryRepository.findForManager(
+                eq(42), eq(null), eq("ALL"), eq(null), eq("ALL"),
+                any(LocalDate.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(lease), PageRequest.of(0, 10), 1));
+
+        ContractsPageResponseDto response = service.findContracts(
+                null, "ALL", null, "ALL", 0, 10, null);
+
+        assertEquals("UPCOMING", response.content().getFirst().status());
+    }
+
+    @Test
     void detailReturnsOnlyLeaseOwnedByAuthenticatedManager() {
         LocalDate today = LocalDate.now();
         Lease lease = new Lease(13, 5, 6, today.minusDays(100), today.plusDays(200),
