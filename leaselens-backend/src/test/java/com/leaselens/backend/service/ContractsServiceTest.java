@@ -2,7 +2,9 @@ package com.leaselens.backend.service;
 
 import com.leaselens.backend.dto.ContractDetailResponseDto;
 import com.leaselens.backend.dto.ContractsPageResponseDto;
+import com.leaselens.backend.entity.IndexationDue;
 import com.leaselens.backend.entity.Lease;
+import com.leaselens.backend.entity.RentRoll;
 import com.leaselens.backend.repository.BreakDeadlineRepository;
 import com.leaselens.backend.repository.ContractsQueryRepository;
 import com.leaselens.backend.repository.IndexationDueRepository;
@@ -104,6 +106,39 @@ class ContractsServiceTest {
         verify(contractsQueryRepository).findForManager(
                 eq(42), eq(null), eq("ALL"), eq(null), eq("ALL"),
                 any(LocalDate.class), any(Pageable.class));
+    }
+
+    @Test
+    void effectiveRentUsesTheMostRecentRentRollOrAppliedIndexation() {
+        LocalDate today = LocalDate.now();
+        Lease indexationIsNewer = new Lease(13, 5, 6, today.minusYears(1), today.plusYears(1),
+                new BigDecimal("900.00"), new BigDecimal("1800.00"), "ACTIVE", null);
+        Lease rentRollIsNewer = new Lease(14, 5, 6, today.minusYears(1), today.plusYears(1),
+                new BigDecimal("1000.00"), new BigDecimal("2000.00"), "ACTIVE", null);
+        List<Lease> leases = List.of(indexationIsNewer, rentRollIsNewer);
+        stubSummary(2, 2, 0);
+        when(contractsQueryRepository.findForManager(
+                eq(42), eq(null), eq("ALL"), eq(null), eq("ALL"),
+                any(LocalDate.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(leases, PageRequest.of(0, 10), leases.size()));
+        when(rentRollRepository.findLatestRentRollByLeaseIds(eq(List.of(13, 14)), any(LocalDate.class)))
+                .thenReturn(List.of(
+                        new RentRoll(1, 13, today.minusDays(10), new BigDecimal("1100.00"),
+                                BigDecimal.ZERO, null, null),
+                        new RentRoll(2, 14, today.minusDays(3), new BigDecimal("1500.00"),
+                                BigDecimal.ZERO, null, null)));
+        when(indexationDueRepository.findByLeaseIdIn(List.of(13, 14)))
+                .thenReturn(List.of(
+                        new IndexationDue(1, 13, null, today.minusDays(5), null,
+                                new BigDecimal("1200.00"), "APPLIED"),
+                        new IndexationDue(2, 14, null, today.minusDays(6), null,
+                                new BigDecimal("1300.00"), "APPLIED")));
+
+        ContractsPageResponseDto response = service.findContracts(
+                null, null, null, null, 0, 10, null);
+
+        assertEquals(new BigDecimal("1200.00"), response.content().get(0).effectiveMonthlyRent());
+        assertEquals(new BigDecimal("1500.00"), response.content().get(1).effectiveMonthlyRent());
     }
 
     @Test

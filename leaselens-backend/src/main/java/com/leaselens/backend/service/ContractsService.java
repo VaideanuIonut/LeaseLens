@@ -211,10 +211,10 @@ public class ContractsService {
         Map<Integer, List<IndexationDue>> indexationsByLease =
                 indexationDueRepository.findByLeaseIdIn(leaseIds).stream()
                         .collect(Collectors.groupingBy(IndexationDue::getLeaseId));
-        Map<Integer, BigDecimal> currentRentByLease =
+        Map<Integer, RentRoll> latestRentRollByLease =
                 rentRollRepository.findLatestRentRollByLeaseIds(leaseIds, today).stream()
                         .collect(Collectors.toMap(
-                                RentRoll::getLeaseId, RentRoll::getAmountDue, (first, ignored) -> first));
+                                RentRoll::getLeaseId, Function.identity(), (first, ignored) -> first));
         Map<Integer, RentRollRepository.PaymentHealthProjection> healthByLease =
                 rentRollRepository.findPaymentHealthByLeaseIds(
                                 leaseIds, today.minusMonths(6), today).stream()
@@ -231,11 +231,20 @@ public class ContractsService {
                     .filter(indexation -> isApplied(indexation, today))
                     .sorted(Comparator.comparing(IndexationDue::getIndexationDate))
                     .toList();
-            BigDecimal effectiveRent = currentRentByLease.get(lease.getId());
-            if (effectiveRent == null && !appliedIndexations.isEmpty()) {
-                effectiveRent = appliedIndexations.getLast().getNewRentAmount();
-            }
-            if (effectiveRent == null) {
+            RentRoll latestRentRoll = latestRentRollByLease.get(lease.getId());
+            IndexationDue latestAppliedIndexation = appliedIndexations.isEmpty()
+                    ? null : appliedIndexations.getLast();
+            BigDecimal effectiveRent;
+            if (latestRentRoll != null && latestAppliedIndexation != null) {
+                effectiveRent = latestAppliedIndexation.getIndexationDate()
+                        .isAfter(latestRentRoll.getDueDate())
+                        ? latestAppliedIndexation.getNewRentAmount()
+                        : latestRentRoll.getAmountDue();
+            } else if (latestAppliedIndexation != null) {
+                effectiveRent = latestAppliedIndexation.getNewRentAmount();
+            } else if (latestRentRoll != null) {
+                effectiveRent = latestRentRoll.getAmountDue();
+            } else {
                 effectiveRent = lease.getInitialRentAmount();
             }
 
