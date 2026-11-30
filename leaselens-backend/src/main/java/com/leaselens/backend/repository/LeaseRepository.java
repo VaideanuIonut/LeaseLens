@@ -56,6 +56,28 @@ public interface LeaseRepository extends JpaRepository<Lease, Integer> {
     LeaseDurationCounts getActiveLeaseDurationCountsByAssetManagerId(
             @Param("userId") Integer userId);
 
+    @Query("""
+            SELECT COUNT(l) AS total,
+                   COALESCE(SUM(CASE
+                       WHEN l.status = 'ACTIVE'
+                        AND l.startDate <= :today
+                        AND l.endDate >= :today THEN 1 ELSE 0 END), 0) AS active,
+                   COALESCE(SUM(CASE
+                       WHEN l.status = 'EXPIRED' OR l.endDate < :today THEN 1 ELSE 0 END), 0) AS expired
+            FROM Lease l, Property p
+            WHERE p.id = l.propertyId
+              AND p.assetManagerId = :userId
+            """)
+    ContractCounts getContractCountsByAssetManagerId(
+            @Param("userId") Integer userId,
+            @Param("today") LocalDate today);
+
+    interface ContractCounts {
+        long getTotal();
+        long getActive();
+        long getExpired();
+    }
+
     interface LeaseDurationCounts {
         long getTotalActiveLeases();
         long getLongTermCount();
