@@ -1,15 +1,10 @@
 package com.leaselens.backend.service;
 
 import com.leaselens.backend.dto.OverviewResponse;
-import com.leaselens.backend.entity.User;
 import com.leaselens.backend.repository.LeaseRepository;
 import com.leaselens.backend.repository.PropertyRepository;
 import com.leaselens.backend.repository.RentRollRepository;
 import com.leaselens.backend.repository.UnitRepository;
-import com.leaselens.backend.repository.UserRepository;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,29 +23,22 @@ public class DashboardService {
     private final UnitRepository unitRepository;
     private final LeaseRepository leaseRepository;
     private final RentRollRepository rentRollRepository;
-    private final UserRepository userRepository;
+    private final CurrentUserService currentUserService;
 
     public DashboardService(PropertyRepository propertyRepository,
                              UnitRepository unitRepository,
                              LeaseRepository leaseRepository,
                              RentRollRepository rentRollRepository,
-                             UserRepository userRepository) {
+                             CurrentUserService currentUserService) {
         this.propertyRepository = propertyRepository;
         this.unitRepository = unitRepository;
         this.leaseRepository = leaseRepository;
         this.rentRollRepository = rentRollRepository;
-        this.userRepository = userRepository;
+        this.currentUserService = currentUserService;
     }
 
     public OverviewResponse getOverview() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            throw new IllegalStateException("An authenticated user is required to view the dashboard");
-        }
-
-        User user = userRepository.findByEmail(authentication.getName())
-                .orElseThrow(() -> new UsernameNotFoundException("Authenticated user not found"));
-        Integer userId = user.getId();
+        Integer userId = currentUserService.getCurrentUserId();
 
         YearMonth referenceMonth = YearMonth.now();
         LocalDate twelveMonthStart = referenceMonth.minusMonths(11).atDay(1);

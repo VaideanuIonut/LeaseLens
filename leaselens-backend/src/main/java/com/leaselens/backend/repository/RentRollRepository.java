@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface RentRollRepository extends JpaRepository<RentRoll, Integer> {
@@ -41,6 +42,57 @@ public interface RentRollRepository extends JpaRepository<RentRoll, Integer> {
             @Param("userId") Integer userId,
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate);
+
+    @Query("""
+            SELECT rr
+            FROM RentRoll rr
+            WHERE rr.leaseId IN :leaseIds
+              AND rr.dueDate <= :today
+              AND rr.id = (
+                  SELECT MAX(rr2.id)
+                  FROM RentRoll rr2
+                  WHERE rr2.leaseId = rr.leaseId
+                    AND rr2.dueDate = (
+                        SELECT MAX(rr3.dueDate)
+                        FROM RentRoll rr3
+                        WHERE rr3.leaseId = rr.leaseId
+                          AND rr3.dueDate <= :today
+                    )
+              )
+            """)
+    List<RentRoll> findLatestRentRollByLeaseIds(
+            @Param("leaseIds") Collection<Integer> leaseIds,
+            @Param("today") LocalDate today);
+
+    @Query("""
+            SELECT rr.leaseId AS leaseId,
+                   MAX(CASE
+                       WHEN COALESCE(rr.amountPaid, 0) < rr.amountDue
+                         AND (UPPER(rr.status) = 'OVERDUE' OR rr.dueDate < :today)
+                       THEN 1 ELSE 0 END) AS overdue,
+                   MAX(CASE
+                       WHEN COALESCE(rr.amountPaid, 0) > 0
+                         AND COALESCE(rr.amountPaid, 0) < rr.amountDue
+                       THEN 1 ELSE 0 END) AS partial
+            FROM RentRoll rr
+            WHERE rr.leaseId IN :leaseIds
+              AND rr.dueDate >= :fromDate
+              AND rr.dueDate <= :today
+            GROUP BY rr.leaseId
+            """)
+    List<PaymentHealthProjection> findPaymentHealthByLeaseIds(
+            @Param("leaseIds") Collection<Integer> leaseIds,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("today") LocalDate today);
+
+    List<RentRoll> findByLeaseIdAndDueDateGreaterThanEqualAndDueDateLessThanOrderByDueDateDescIdDesc(
+            Integer leaseId, LocalDate fromDate, LocalDate toDate);
+
+    interface PaymentHealthProjection {
+        Integer getLeaseId();
+        Integer getOverdue();
+        Integer getPartial();
+    }
 
     interface MonthlyRentTotalsProjection {
         String getMonth();
