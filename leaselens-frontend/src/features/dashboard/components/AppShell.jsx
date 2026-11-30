@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   Bell,
   Building2,
@@ -16,8 +16,8 @@ import {
 import { useAuth } from '../../auth/context/useAuth'
 
 const navigation = [
-  { label: 'Overview', icon: Grid2X2, active: true },
-  { label: 'Contracts', icon: ClipboardList },
+  { label: 'Overview', icon: Grid2X2, path: '/overview' },
+  { label: 'Contracts', icon: ClipboardList, path: '/contracts' },
   { label: 'Critical Dates', icon: ClipboardList },
   { label: 'Calendar', icon: CalendarDays },
   { label: 'Analytics', icon: ChartNoAxesCombined },
@@ -126,13 +126,18 @@ function AppShell({ children }) {
     <div className="app-shell">
       <header className="app-header">
         <div className="header-left">
-          <a className="brand-link" href="#" aria-label="LeaseLens overview">
+          <Link className="brand-link" to="/overview" aria-label="LeaseLens overview">
             <span className="header-brand-mark"><Building2 size={17} strokeWidth={1.8} /></span>
             <span>LeaseLens</span>
-          </a>
+          </Link>
           <nav className="primary-nav" aria-label="Primary navigation">
-            {navigation.map(({ label, icon: Icon, active }) => (
-              <a key={label} href="#" className={active ? 'nav-link active' : 'nav-link'}>
+            {navigation.map(({ label, icon: Icon, path }) => path ? (
+              <NavLink key={label} to={path} className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}>
+                <Icon size={13} strokeWidth={1.8} />
+                <span>{label}</span>
+              </NavLink>
+            ) : (
+              <a key={label} href="#" className="nav-link">
                 <Icon size={13} strokeWidth={1.8} />
                 <span>{label}</span>
               </a>
@@ -141,7 +146,14 @@ function AppShell({ children }) {
         </div>
 
         <div className="header-actions">
-          <button type="button" className="header-add-button">+ Add Contract</button>
+          <button
+            type="button"
+            className="header-add-button"
+            disabled
+            title="Contract creation is not available yet"
+          >
+            + Add Contract
+          </button>
           <button type="button" className="notification-button" aria-label="Notifications">
             <Bell size={17} strokeWidth={1.8} />
             <span className="notification-badge">1</span>
