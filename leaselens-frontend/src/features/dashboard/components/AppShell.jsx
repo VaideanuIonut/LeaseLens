@@ -18,7 +18,7 @@ import { useAuth } from '../../auth/context/useAuth'
 const navigation = [
   { label: 'Overview', icon: Grid2X2, path: '/overview' },
   { label: 'Contracts', icon: ClipboardList, path: '/contracts' },
-  { label: 'Critical Dates', icon: ClipboardList },
+  { label: 'Critical Dates', icon: ClipboardList, path: '/critical-dates' },
   { label: 'Calendar', icon: CalendarDays },
   { label: 'Analytics', icon: ChartNoAxesCombined },
 ]
