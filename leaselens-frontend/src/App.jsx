@@ -5,6 +5,7 @@ import ProtectedRoute from './features/auth/components/ProtectedRoute'
 import PublicOnlyRoute from './features/auth/components/PublicOnlyRoute'
 import OverviewPage from './features/dashboard/OverviewPage'
 import ContractsPage from './features/contracts/ContractsPage'
+import CriticalDatesPage from './features/critical-dates/CriticalDatesPage'
 
 function App() {
   return (
@@ -22,6 +23,10 @@ function App() {
           <Route
             path="/contracts"
             element={<ProtectedRoute><ContractsPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/critical-dates"
+            element={<ProtectedRoute><CriticalDatesPage /></ProtectedRoute>}
           />
           <Route path="/" element={<Navigate to="/overview" replace />} />
           <Route path="*" element={<Navigate to="/overview" replace />} />
