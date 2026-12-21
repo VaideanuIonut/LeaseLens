@@ -97,6 +97,7 @@ public class CriticalDatesQueryRepository {
                         SELECT rr.amount_due
                         FROM rent_roll rr
                         WHERE rr.lease_id = l.id
+                          AND rr.due_date <= :today
                         ORDER BY rr.due_date DESC, rr.id DESC
                         LIMIT 1
                     ) latest_rent ON TRUE
