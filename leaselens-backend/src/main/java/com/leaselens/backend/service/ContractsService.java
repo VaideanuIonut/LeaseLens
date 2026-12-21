@@ -133,6 +133,27 @@ public class ContractsService {
                 leases.getTotalElements(), leases.getTotalPages());
     }
 
+    public int findContractPage(
+            Integer leaseId,
+            String search,
+            String status,
+            Integer propertyId,
+            String termLength,
+            int size,
+            String sort) {
+        Integer managerId = currentUserService.getCurrentUserId();
+        LocalDate today = LocalDate.now();
+        String normalizedStatus = normalizeOption(status, "status", STATUSES);
+        String normalizedTermLength = normalizeOption(termLength, "termLength", TERM_LENGTHS);
+        Pageable pageable = createPageable(0, size, sort);
+
+        return contractsQueryRepository.findPageForLease(
+                        managerId, leaseId, search, normalizedStatus, propertyId,
+                        normalizedTermLength, today, pageable)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resource not found: " + leaseId));
+    }
+
     public ContractDetailResponseDto findContract(Integer id) {
         Integer managerId = currentUserService.getCurrentUserId();
         Lease lease = contractsQueryRepository.findOwnedById(id, managerId)

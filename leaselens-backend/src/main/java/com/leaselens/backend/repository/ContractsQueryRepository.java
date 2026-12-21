@@ -40,23 +40,15 @@ public class ContractsQueryRepository {
             Pageable pageable) {
         QueryParts queryParts = buildQueryParts(
                 managerId, search, status, propertyId, termLength, today);
-        String fromAndWhere = """
-                FROM leases l
-                JOIN properties p ON p.id = l.property_id
-                LEFT JOIN tenants t ON t.id = l.tenant_id
-                """ + queryParts.whereClause();
+        String fromAndWhere = buildFromAndWhere(queryParts);
 
         Query countQuery = entityManager.createNativeQuery("SELECT COUNT(*) " + fromAndWhere);
         setParameters(countQuery, queryParts.parameters());
         long total = ((Number) countQuery.getSingleResult()).longValue();
 
-        String orderBy = pageable.getSort().stream()
-                .findFirst()
-                .map(order -> SORT_COLUMNS.get(order.getProperty()) + " "
-                        + (order.isAscending() ? "ASC" : "DESC"))
-                .orElse("l.end_date ASC");
+        String orderBy = buildOrderBy(pageable);
         Query dataQuery = entityManager.createNativeQuery(
-                "SELECT l.* " + fromAndWhere + " ORDER BY " + orderBy + ", l.id ASC",
+                "SELECT l.* " + fromAndWhere + " ORDER BY " + orderBy,
                 Lease.class);
         setParameters(dataQuery, queryParts.parameters());
         dataQuery.setFirstResult(Math.toIntExact(pageable.getOffset()));
@@ -65,6 +57,36 @@ public class ContractsQueryRepository {
         @SuppressWarnings("unchecked")
         List<Lease> leases = dataQuery.getResultList();
         return new PageImpl<>(leases, pageable, total);
+    }
+
+    public Optional<Integer> findPageForLease(
+            Integer managerId,
+            Integer leaseId,
+            String search,
+            String status,
+            Integer propertyId,
+            String termLength,
+            LocalDate today,
+            Pageable pageable) {
+        QueryParts queryParts = buildQueryParts(
+                managerId, search, status, propertyId, termLength, today);
+        String sql = """
+                SELECT ranked.row_position
+                FROM (
+                    SELECT l.id, ROW_NUMBER() OVER (ORDER BY %s) AS row_position
+                    %s
+                ) ranked
+                WHERE ranked.id = :leaseId
+                """.formatted(buildOrderBy(pageable), buildFromAndWhere(queryParts));
+        Query pageQuery = entityManager.createNativeQuery(sql);
+        setParameters(pageQuery, queryParts.parameters());
+        pageQuery.setParameter("leaseId", leaseId);
+
+        List<?> results = pageQuery.getResultList();
+        return results.stream()
+                .findFirst()
+                .map(position -> Math.toIntExact(
+                        (((Number) position).longValue() - 1) / pageable.getPageSize()));
     }
 
     public Optional<Lease> findOwnedById(Integer leaseId, Integer managerId) {
@@ -152,6 +174,23 @@ public class ContractsQueryRepository {
 
     private void setParameters(Query query, Map<String, Object> parameters) {
         parameters.forEach(query::setParameter);
+    }
+
+    private String buildFromAndWhere(QueryParts queryParts) {
+        return """
+                FROM leases l
+                JOIN properties p ON p.id = l.property_id
+                LEFT JOIN tenants t ON t.id = l.tenant_id
+                """ + queryParts.whereClause();
+    }
+
+    private String buildOrderBy(Pageable pageable) {
+        String primaryOrder = pageable.getSort().stream()
+                .findFirst()
+                .map(order -> SORT_COLUMNS.get(order.getProperty()) + " "
+                        + (order.isAscending() ? "ASC" : "DESC"))
+                .orElse("l.end_date ASC");
+        return primaryOrder + ", l.id ASC";
     }
 
     private record QueryParts(String whereClause, Map<String, Object> parameters) {}

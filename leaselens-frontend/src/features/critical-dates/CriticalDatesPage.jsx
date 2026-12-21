@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   CalendarDays,
   DoorOpen,
@@ -9,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import AppShell from '../dashboard/components/AppShell'
+import { fetchCriticalDates } from './services/criticalDatesService'
 import './CriticalDatesPage.css'
 
 const TIMEFRAMES = [
@@ -20,138 +23,113 @@ const TIMEFRAMES = [
   { label: 'Over 90 Days', value: 'over90' },
 ]
 
-const isWithinTimeframe = (days, timeframe) => (
-  timeframe === 'over90' ? days > 90 : days <= Number(timeframe)
-)
-
 const KPI_CATEGORIES = [
   {
     label: 'Lease Expiries',
-    eventType: 'Lease Expiry',
-    sampleEvent: 'Expiry',
-    segmentType: 'expiry',
+    key: 'expiry',
     Icon: CalendarDays,
     variant: 'expiry',
-    description: 'Expiring leases with no renewal approved or notice/booking for the next 3 months (past or declined).',
-    counts: { 7: 5, 14: 11, 30: 18, 60: 26, 90: 34, over90: 48 },
+    description: 'Upcoming lease end dates without an approved renewal or a future lease for the same unit.',
   },
   {
     label: 'Indexations Due',
-    eventType: 'Indexation Due',
-    sampleEvent: 'Indexation',
-    segmentType: 'indexation',
+    key: 'indexation',
     Icon: TrendingUp,
     variant: 'indexation',
     description: 'Upcoming rent indexation dates so managers can notify tenants ahead of time.',
-    counts: { 7: 6, 14: 14, 30: 27, 60: 42, 90: 58, over90: 72 },
   },
   {
     label: 'Renewal Deadlines',
-    eventType: 'Renewal Deadline',
-    sampleEvent: 'Renewal',
-    segmentType: 'renewal',
+    key: 'renewal',
     Icon: RotateCw,
     variant: 'renewal',
     description: 'Leases nearing their renewal clause deadline, showing the cutoff to exercise the option.',
-    counts: { 7: 2, 14: 6, 30: 11, 60: 17, 90: 23, over90: 30 },
   },
   {
     label: 'Break Deadlines',
-    eventType: 'Break Deadline',
-    sampleEvent: 'Break',
-    segmentType: 'break',
+    key: 'break',
     Icon: DoorOpen,
     variant: 'break',
     description: 'Cutoffs to exercise a break clause; helps verify tenant satisfaction and readiness.',
-    counts: { 7: 2, 14: 4, 30: 7, 60: 11, 90: 15, over90: 20 },
   },
   {
     label: 'Rent Arrears',
-    eventType: 'Rent Arrears',
-    sampleEvent: 'Arrears',
-    segmentType: 'arrears',
+    key: 'arrears',
     Icon: TriangleAlert,
     variant: 'arrears',
     description: 'Cure deadlines for overdue rent to warn tenants before enforcement actions.',
-    counts: { 7: 3, 14: 5, 30: 7, 60: 10, 90: 12, over90: 15 },
   },
 ]
 
-const PROPERTY_DEADLINES = [
-  { name: 'Harbor Plaza', tenant: 'Veloce Freight Corp', event: 'Expiry', days: 9, rent: 142500, color: 'teal' },
-  { name: 'Apex Tower', tenant: 'Cobalt Clinical Services', event: 'Indexation', days: 11, rent: 88400, color: 'slate' },
-  { name: 'Midtown Center', tenant: 'Kestrel BioLabs', event: 'Renewal', days: 13, rent: 68200, color: 'teal' },
-  { name: 'Northgate Hub', tenant: 'Alder Creek Logistics', event: 'Break', days: 12, rent: 54900, color: 'slate' },
-  { name: 'Bayside Medical', tenant: 'Oakwell Systems Corp', event: 'Arrears', days: 14, rent: 42600, color: 'teal' },
-  { name: 'Cedar Point Offices', tenant: 'Sterling Manufacturing', event: 'Renewal', days: 10, rent: 36200, color: 'slate' },
-  { name: 'Riverside Exchange', tenant: 'Meridian Retail Group', event: 'Indexation', days: 15, rent: 32800, color: 'teal' },
-]
-
-const PROPERTY_FILTER_OPTIONS = [
-  { value: 'Harbor Plaza', label: 'Harbor Plaza Retail' },
-  { value: 'Apex Tower', label: 'Apex Tower' },
-  { value: 'Midtown Center', label: 'Midtown Commerce Center' },
-  { value: 'Northgate Hub', label: 'Northgate Logistics Hub' },
-  { value: 'Bayside Medical', label: 'Bayside Medical Pavilion' },
-  { value: 'Cedar Point Offices', label: 'Cedar Point Offices' },
-  { value: 'Riverside Exchange', label: 'Riverside Exchange' },
-]
-
-const TENANT_DEADLINES = [
-  {
-    name: 'Veloce Freight Corp',
-    total: 6,
-    segments: [{ type: 'indexation', span: 3, days: 11 }, { type: 'break', span: 2, days: 12 }, { type: 'expiry', span: 1, days: 9 }],
-  },
-  {
-    name: 'Cobalt Clinical Services',
-    total: 5,
-    segments: [{ type: 'indexation', span: 2, days: 11 }, { type: 'renewal', span: 2, days: 13 }, { type: 'arrears', span: 1, days: 14 }],
-  },
-  {
-    name: 'Sterling Manufacturing',
-    total: 4,
-    segments: [{ type: 'indexation', span: 2, days: 13 }, { type: 'break', span: 1, days: 12 }, { type: 'renewal', span: 1, days: 10 }],
-  },
-  {
-    name: 'Kestrel BioLabs',
-    total: 3,
-    segments: [{ type: 'renewal', span: 2, days: 13 }, { type: 'expiry', span: 1, days: 14 }],
-  },
-  {
-    name: 'Oakwell Systems Corp',
-    total: 3,
-    segments: [{ type: 'indexation', span: 1, days: 11 }, { type: 'arrears', span: 2, days: 14 }],
-  },
-  {
-    name: 'Meridian Retail Group',
-    total: 3,
-    segments: [{ type: 'indexation', span: 2, days: 15 }, { type: 'expiry', span: 1, days: 14 }],
-  },
-  {
-    name: 'Alder Creek Logistics',
-    total: 2,
-    segments: [{ type: 'break', span: 1, days: 12 }, { type: 'arrears', span: 1, days: 14 }],
-  },
-]
-
-const HORIZONS = [
-  { label: '0–7 days', count: 18, color: '#BE123C' },
-  { label: '8–14 days', count: 22, color: '#D97706' },
-  { label: '15–30 days', count: 30, color: '#0D9488' },
-  { label: '31–90 days', count: 72, color: '#475569' },
-  { label: '90+ days', count: 48, color: '#94A3B8' },
-]
-
-const HORIZON_TOTAL = HORIZONS.reduce((total, horizon) => total + horizon.count, 0)
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * 50
-const HORIZON_SEGMENTS = HORIZONS.reduce((segments, horizon) => {
-  const dashLength = (horizon.count / HORIZON_TOTAL) * DONUT_CIRCUMFERENCE
-  const dashOffset = segments.length ? segments[segments.length - 1].dashOffset + segments[segments.length - 1].dashLength : 0
-  return [...segments, { ...horizon, dashLength, dashOffset }]
-}, [])
+const HORIZON_COLORS = {
+  '0-7': '#BE123C',
+  '8-14': '#D97706',
+  '15-30': '#0D9488',
+  '31-90': '#475569',
+  '90+': '#94A3B8',
+}
 
-function KpiCard({ category, counts, timeframe, onOpen }) {
+const TENANT_EVENT_TYPES = [
+  ['expiry', 'Expiry'],
+  ['indexation', 'Indexation'],
+  ['renewal', 'Renewal'],
+  ['break', 'Break'],
+  ['arrears', 'Arrears'],
+]
+
+function CriticalChartTooltip({ anchor, children }) {
+  const [position, setPosition] = useState(null)
+
+  useEffect(() => {
+    if (!anchor) return undefined
+
+    const updatePosition = () => {
+      const bounds = anchor.getBoundingClientRect()
+      const margin = 12
+      const tooltipWidth = Math.min(280, window.innerWidth - margin * 2)
+      const left = Math.max(
+        margin + tooltipWidth / 2,
+        Math.min(window.innerWidth - margin - tooltipWidth / 2, bounds.left + bounds.width / 2),
+      )
+      const placeAbove = bounds.top >= 160
+      setPosition({
+        anchor,
+        left,
+        top: placeAbove ? bounds.top - 8 : bounds.bottom + 8,
+        transform: placeAbove ? 'translate(-50%, -100%)' : 'translateX(-50%)',
+      })
+    }
+
+    const frame = window.requestAnimationFrame(updatePosition)
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [anchor])
+
+  if (!anchor || position?.anchor !== anchor) return null
+
+  return createPortal(
+    <div
+      className="chart-tooltip critical-chart-tooltip"
+      role="tooltip"
+      style={{
+        left: position.left,
+        top: position.top,
+        transform: position.transform,
+      }}
+    >
+      {children}
+    </div>,
+    document.body,
+  )
+}
+
+function KpiCard({ category, count, onOpen, loading }) {
   return (
     <button
       type="button"
@@ -167,14 +145,8 @@ function KpiCard({ category, counts, timeframe, onOpen }) {
           </span>
           <span
             className="critical-kpi-count kpi-count tabular"
-            data-count-7={counts[7]}
-            data-count-14={counts[14]}
-            data-count-30={counts[30]}
-            data-count-60={counts[60]}
-            data-count-90={counts[90]}
-            data-count-over90={counts.over90}
           >
-            {counts[timeframe]}
+            {loading ? '…' : count}
           </span>
         </span>
         <span className="critical-kpi-face critical-kpi-back" aria-hidden="true">
@@ -187,86 +159,113 @@ function KpiCard({ category, counts, timeframe, onOpen }) {
   )
 }
 
-function RevenuePropertiesChart({ properties, timeframe }) {
-  const totalRent = properties.reduce((total, property) => total + property.rent, 0)
+function RevenuePropertiesChart({
+  properties,
+  totalExposure,
+  timeframe,
+  loading,
+  selectedProperty,
+  onPropertyChange,
+  onTooltipChange,
+  onTooltipDismiss,
+}) {
   const timeframeText = timeframe === 'over90' ? 'over 90 days' : `next ${timeframe} days`
+  const maxRent = Math.max(150000, ...properties.map((property) => property.rent || 0))
+  const axisMaximum = Math.ceil(maxRent / 50000) * 50000
+  const axisTicks = [0, 1, 2, 3].map((index) => (axisMaximum / 3) * index)
 
   return (
-    <article className="critical-chart-card">
+    <article className="critical-chart-card critical-revenue-chart-card">
       <header className="critical-chart-heading">
         <h2>High-Revenue Properties with Upcoming Critical Dates</h2>
-        <p>Deadlines in {timeframeText} ranked by rent-roll revenue</p>
+        <p>Monthly rent roll for properties with deadlines in {timeframeText}</p>
       </header>
-      <div className="property-chart-wrap">
-        <svg
-          viewBox="0 0 460 204"
-          preserveAspectRatio="xMinYMid meet"
-          role="img"
-          aria-label="Horizontal bar chart of high-revenue properties with upcoming critical dates"
-        >
-          <defs>
-            <linearGradient id="critical-property-teal" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#0D9488" />
-              <stop offset="100%" stopColor="#14B8A6" />
-            </linearGradient>
-            <linearGradient id="critical-property-slate" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#1E293B" />
-              <stop offset="100%" stopColor="#475569" />
-            </linearGradient>
-          </defs>
-          {[132, 228, 324, 420].map((x, index) => (
-            <line
-              key={x}
-              x1={x}
-              y1="7"
-              x2={x}
-              y2="191"
-              stroke={index === 0 ? '#CBD5E1' : '#E2E8F0'}
-              strokeDasharray={index === 0 ? undefined : '3 3'}
-            />
-          ))}
-          <line x1="132" y1="191" x2="420" y2="191" stroke="#94A3B8" />
-          {properties.map((property, index) => {
-            const y = 9 + index * 25.5
-            const width = (property.rent / 150000) * 288
-            return (
-              <g key={property.name}>
-                <text x="4" y={y + 8} fill="#1E293B" fontSize="11" fontWeight="600">{property.name}</text>
-                <text x="4" y={y + 19} fill="#64748B" fontSize="9.5">
-                  {property.event} · {property.days}d
-                </text>
-                <rect
-                  x="132"
-                  y={y + 4}
-                  width={width}
-                  height="10"
-                  rx="5"
-                  fill={`url(#critical-property-${property.color})`}
-                />
-                <text x={132 + width + 6} y={y + 12} fill="#1E293B" fontSize="10.5" fontWeight="600">
-                  ${(property.rent / 1000).toFixed(1)}K
-                </text>
-              </g>
-            )
-          })}
-          {[0, 50, 100, 150].map((value, index) => (
-            <text key={value} x={132 + index * 96} y="201" fill="#64748B" fontSize="9" textAnchor="middle">
-              {value === 0 ? '$0' : `$${value}K`}
-            </text>
-          ))}
-        </svg>
+      <div className="property-chart-wrap" aria-busy={loading}>
+        {loading ? <p className="critical-chart-empty">Loading properties…</p> : properties.length ? (
+          <div
+            className="property-chart-rows"
+            role="group"
+            aria-label="Horizontal bar chart of high-revenue properties with upcoming critical dates"
+          >
+            {properties.map((property, index) => {
+              const rent = property.rent || 0
+              const color = index % 2 === 0 ? 'teal' : 'slate'
+              const isSelected = String(property.propertyId) === String(selectedProperty)
+              const isDimmed = selectedProperty !== 'all' && !isSelected
+              return (
+                <button
+                  type="button"
+                  className={`property-chart-row${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}`}
+                  key={property.propertyId}
+                  aria-label={`${property.name}, $${(rent / 1000).toFixed(1)}K monthly rent, ${property.event}, due in ${property.days} days`}
+                  aria-pressed={isSelected}
+                  onClick={() => onPropertyChange(isSelected ? 'all' : String(property.propertyId))}
+                  onMouseEnter={(event) => onTooltipChange({
+                    type: 'property',
+                    property,
+                    anchor: event.currentTarget,
+                  })}
+                  onMouseLeave={(event) => {
+                    if (document.activeElement !== event.currentTarget) {
+                      onTooltipDismiss(event.currentTarget)
+                    }
+                  }}
+                  onFocus={(event) => onTooltipChange({
+                    type: 'property',
+                    property,
+                    anchor: event.currentTarget,
+                  })}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.matches(':hover')) {
+                      onTooltipDismiss(event.currentTarget)
+                    }
+                  }}
+                >
+                  <div className="property-chart-label">
+                    <strong title={property.name}>{property.name}</strong>
+                    <span>{property.event} · {property.days}d</span>
+                  </div>
+                  <div className="property-chart-track">
+                    <span
+                      className={`property-chart-bar ${color}`}
+                      style={{ width: `${Math.min(100, (rent / axisMaximum) * 100)}%` }}
+                    />
+                  </div>
+                  <span className="property-chart-value">${(rent / 1000).toFixed(1)}K</span>
+                </button>
+              )
+            })}
+            <div className="property-chart-axis" aria-hidden="true">
+              <span />
+              <div>
+                {axisTicks.map((value) => (
+                  <span key={value}>{value === 0 ? '$0' : `$${Math.round(value / 1000)}K`}</span>
+                ))}
+              </div>
+              <span />
+            </div>
+          </div>
+        ) : (
+          <p className="critical-chart-empty">No properties have upcoming critical dates in this timeframe.</p>
+        )}
       </div>
       <footer className="critical-chart-footer">
-        <span>Top {properties.length} Exposure</span>
-        <strong>${(totalRent / 1000).toFixed(1)}K/mo</strong>
+        <span>All qualifying properties</span>
+        <strong>${((totalExposure || 0) / 1000).toFixed(1)}K/mo</strong>
       </footer>
     </article>
   )
 }
 
-function TenantDeadlinesChart({ tenants }) {
-  const totalUpcoming = tenants.reduce((total, tenant) => total + tenant.total, 0)
-
+function TenantDeadlinesChart({
+  tenants,
+  totalEvents,
+  loading,
+  selectedTenant,
+  onTenantChange,
+  onTooltipChange,
+  onTooltipDismiss,
+}) {
   return (
     <article className="critical-chart-card">
       <header className="critical-chart-heading">
@@ -284,168 +283,231 @@ function TenantDeadlinesChart({ tenants }) {
           ))}
         </div>
       </header>
-      <div className="tenant-chart-rows">
-        {tenants.map((tenant) => (
-          <div className="tenant-chart-row" key={tenant.name}>
+      <div className="tenant-chart-rows" aria-busy={loading}>
+        {loading ? <p className="critical-chart-empty">Loading tenants…</p> : tenants.length ? tenants.map((tenant, index) => {
+          const tenantId = tenant.tenantId == null ? null : String(tenant.tenantId)
+          const isSelected = tenantId != null && tenantId === String(selectedTenant)
+          const isDimmed = selectedTenant !== 'all' && !isSelected
+          return (
+          <button
+            type="button"
+            className={`tenant-chart-row${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}`}
+            key={tenant.tenantId ?? tenant.name ?? index}
+            aria-label={`${tenant.name}, ${tenant.total} deadlines`}
+            aria-pressed={isSelected}
+            onClick={() => onTenantChange(isSelected ? 'all' : tenantId)}
+            onMouseEnter={(event) => onTooltipChange({
+              type: 'tenant',
+              tenant,
+              anchor: event.currentTarget,
+            })}
+            onMouseLeave={(event) => {
+              if (document.activeElement !== event.currentTarget) {
+                onTooltipDismiss(event.currentTarget)
+              }
+            }}
+            onFocus={(event) => onTooltipChange({
+              type: 'tenant',
+              tenant,
+              anchor: event.currentTarget,
+            })}
+            onBlur={(event) => {
+              if (!event.currentTarget.matches(':hover')) {
+                onTooltipDismiss(event.currentTarget)
+              }
+            }}
+          >
             <div className="tenant-chart-label">
               <span>{tenant.name}</span>
               <strong>{tenant.total} deadlines</strong>
             </div>
             <div className="tenant-chart-bar" aria-label={`${tenant.total} upcoming deadlines`}>
-              {tenant.segments.map((segment, index) => (
+              {Object.entries(tenant.counts)
+                .filter(([, count]) => count > 0)
+                .map(([type, count]) => (
                 <span
-                  className={`tenant-segment ${segment.type}`}
-                  key={`${segment.type}-${index}`}
-                  style={{ gridColumn: `span ${segment.span}` }}
+                  className={`tenant-segment ${type}`}
+                  key={type}
+                  style={{ flexGrow: count }}
                 />
               ))}
             </div>
-          </div>
-        ))}
+          </button>
+        )}) : <p className="critical-chart-empty">No tenants have upcoming critical dates in this timeframe.</p>}
       </div>
       <footer className="critical-chart-footer">
         <span>Top {tenants.length} Tenants</span>
-        <strong>{totalUpcoming} upcoming events</strong>
+        <strong>{totalEvents} upcoming events</strong>
       </footer>
     </article>
   )
 }
 
-function HorizonChart() {
+function HorizonChart({
+  horizons,
+  totalEvents,
+  immediateEvents,
+  loading,
+  onTooltipChange,
+  onTooltipDismiss,
+}) {
+  const [hoveredHorizon, setHoveredHorizon] = useState(null)
+  const horizonSegments = horizons.map((horizon, index) => {
+    const dashLength = totalEvents ? (horizon.count / totalEvents) * DONUT_CIRCUMFERENCE : 0
+    const dashOffset = horizons.slice(0, index).reduce(
+      (offset, prior) => offset + (totalEvents
+        ? (prior.count / totalEvents) * DONUT_CIRCUMFERENCE
+        : 0),
+      0,
+    )
+    const segment = { ...horizon, dashLength, dashOffset }
+    return segment
+  })
+  const showTooltip = (horizon, anchor) => {
+    setHoveredHorizon({ key: horizon.key, anchor })
+    onTooltipChange({ type: 'horizon', horizon, anchor })
+  }
+  const hideTooltip = (anchor) => {
+    setHoveredHorizon((current) => (current?.anchor === anchor ? null : current))
+    onTooltipDismiss(anchor)
+  }
+
   return (
     <article className="critical-chart-card">
       <header className="critical-chart-heading">
         <h2>Critical Dates by Horizon</h2>
         <p>All upcoming deadlines across horizons (ignores days filter)</p>
       </header>
-      <div className="horizon-chart-content">
-        <div className="horizon-donut">
-          <svg viewBox="0 0 140 140" role="img" aria-label="Donut chart of critical dates grouped into five time horizons">
-            <g transform="rotate(-90 70 70)">
-              {HORIZON_SEGMENTS.map((horizon) => (
-                <circle
-                  key={horizon.label}
-                  cx="70"
-                  cy="70"
-                  r="50"
-                  fill="none"
-                  stroke={horizon.color}
-                  strokeWidth="22"
-                  strokeDasharray={`${horizon.dashLength} ${DONUT_CIRCUMFERENCE}`}
-                  strokeDashoffset={-horizon.dashOffset}
-                />
-              ))}
-            </g>
-          </svg>
-          <div className="horizon-donut-center">
-            <strong>{HORIZON_TOTAL}</strong>
-            <span>Total</span>
-          </div>
-        </div>
-        <div className="horizon-legend">
-          {HORIZONS.map((horizon) => (
-            <div className="horizon-legend-row" key={horizon.label}>
-              <span><i style={{ backgroundColor: horizon.color }} />{horizon.label}</span>
-              <strong>{horizon.count}</strong>
+      <div className="horizon-chart-content" aria-busy={loading}>
+        {loading ? <p className="critical-chart-empty">Loading horizons…</p> : (
+          <>
+            <div className="horizon-donut">
+              <svg viewBox="0 0 140 140" role="img" aria-label="Donut chart of critical dates grouped into five time horizons">
+                <g transform="rotate(-90 70 70)">
+                  {horizonSegments.filter((horizon) => horizon.count > 0).map((horizon) => (
+                    <circle
+                      key={horizon.key}
+                      cx="70"
+                      cy="70"
+                      r="50"
+                      fill="none"
+                      stroke={HORIZON_COLORS[horizon.key]}
+                      strokeWidth="22"
+                      strokeDasharray={`${horizon.dashLength} ${DONUT_CIRCUMFERENCE}`}
+                      strokeDashoffset={-horizon.dashOffset}
+                      tabIndex="0"
+                      role="img"
+                      aria-label={`${horizon.label}: ${horizon.count} dates, ${totalEvents > 0 ? ((horizon.count / totalEvents) * 100).toFixed(1) : '0.0'}%`}
+                      className={hoveredHorizon && hoveredHorizon.key !== horizon.key ? 'is-dimmed' : ''}
+                      onMouseEnter={(event) => showTooltip(horizon, event.currentTarget)}
+                      onMouseLeave={(event) => {
+                        if (document.activeElement !== event.currentTarget) {
+                          hideTooltip(event.currentTarget)
+                        }
+                      }}
+                      onFocus={(event) => showTooltip(horizon, event.currentTarget)}
+                      onBlur={(event) => {
+                        if (!event.currentTarget.matches(':hover')) {
+                          hideTooltip(event.currentTarget)
+                        }
+                      }}
+                    />
+                  ))}
+                </g>
+              </svg>
+              <div className="horizon-donut-center">
+                <strong>{totalEvents}</strong>
+                <span>Total</span>
+              </div>
             </div>
-          ))}
-        </div>
+            <div className="horizon-legend">
+              {horizons.map((horizon) => (
+                <div
+                  className={`horizon-legend-row${hoveredHorizon && hoveredHorizon.key !== horizon.key ? ' is-dimmed' : ''}`}
+                  key={horizon.key}
+                  tabIndex="0"
+                  role="img"
+                  aria-label={`${horizon.label}: ${horizon.count} dates, ${totalEvents > 0 ? ((horizon.count / totalEvents) * 100).toFixed(1) : '0.0'}%`}
+                  onMouseEnter={(event) => showTooltip(horizon, event.currentTarget)}
+                  onMouseLeave={(event) => {
+                    if (document.activeElement !== event.currentTarget) {
+                      hideTooltip(event.currentTarget)
+                    }
+                  }}
+                  onFocus={(event) => showTooltip(horizon, event.currentTarget)}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.matches(':hover')) {
+                      hideTooltip(event.currentTarget)
+                    }
+                  }}
+                >
+                  <span><i style={{ backgroundColor: HORIZON_COLORS[horizon.key] }} />{horizon.label}</span>
+                  <strong>{horizon.count}</strong>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
       <footer className="critical-chart-footer">
         <span>Immediate Window (0–14d)</span>
-        <strong>40 dates</strong>
+        <strong>{immediateEvents} dates</strong>
       </footer>
     </article>
   )
 }
 
 function CriticalDatesPage() {
+  const navigate = useNavigate()
   const [searchText, setSearchText] = useState('')
   const [property, setProperty] = useState('all')
   const [tenantFilter, setTenantFilter] = useState('all')
   const [timeframe, setTimeframe] = useState('14')
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState(KPI_CATEGORIES[0])
+  const [activeTooltip, setActiveTooltip] = useState(null)
   const closeButtonRef = useRef(null)
   const lastTriggerRef = useRef(null)
-  const normalizedSearch = searchText.trim().toLowerCase()
-  const matchesSearch = (...values) => (
-    !normalizedSearch
-    || values.some((value) => String(value ?? '').toLowerCase().includes(normalizedSearch))
+  const propertyOptions = data?.propertyOptions || []
+  const tenantOptions = data?.tenantOptions || []
+  const sampleItems = (data?.items || []).filter(
+    (item) => item.eventKey === selectedCategory.key,
   )
-  const selectedPropertyDeadline = property === 'all'
-    ? null
-    : PROPERTY_DEADLINES.find((item) => item.name === property)
-  const propertyTenantNames = property === 'all'
-    ? null
-    : new Set(selectedPropertyDeadline ? [selectedPropertyDeadline.tenant] : [])
-  const getSearchablePropertyValues = (item) => {
-    const filterLabel = PROPERTY_FILTER_OPTIONS.find((option) => option.value === item.name)?.label
-    const category = KPI_CATEGORIES.find((candidate) => candidate.sampleEvent === item.event)
-    return [item.name, filterLabel, item.tenant, item.event, category?.label, category?.eventType]
-  }
-  const getSearchableSegmentValues = (segment) => {
-    const category = KPI_CATEGORIES.find((candidate) => candidate.segmentType === segment.type)
-    return [segment.type, category?.label, category?.eventType, category?.sampleEvent]
-  }
-  const getFilteredProperties = (activeTimeframe, { respectProperty = true } = {}) => PROPERTY_DEADLINES.filter((item) => {
-    const propertyFilterMatches = !respectProperty || property === 'all' || item.name === property
-    const tenantFilterMatches = tenantFilter === 'all' || item.tenant === tenantFilter
-    return propertyFilterMatches
-      && tenantFilterMatches
-      && isWithinTimeframe(item.days, activeTimeframe)
-      && matchesSearch(...getSearchablePropertyValues(item))
-  })
-  const getFilteredTenants = (activeTimeframe, { respectTenant = true, forKpi = false } = {}) => TENANT_DEADLINES
-    .filter((tenant) => !respectTenant || tenantFilter === 'all' || tenant.name === tenantFilter)
-    .filter((tenant) => propertyTenantNames === null || propertyTenantNames.has(tenant.name))
-    .map((tenant) => {
-      const associatedProperty = PROPERTY_DEADLINES.find((item) => item.tenant === tenant.name)
-      const tenantMatchesSearch = matchesSearch(tenant.name)
-      const propertyMatchesSearch = Boolean(
-        associatedProperty && matchesSearch(...getSearchablePropertyValues(associatedProperty).slice(0, 2)),
-      )
-      const matchesSearchFilter = (segment) => {
-        if (!normalizedSearch || tenantMatchesSearch) return true
-        if (propertyMatchesSearch) {
-          return !forKpi || segment.type === associatedProperty.event.toLowerCase()
-        }
-        return matchesSearch(...getSearchableSegmentValues(segment))
-      }
-      const segments = tenant.segments.filter((segment) => (
-        (property === 'all' || (
-          associatedProperty?.name === property
-          && segment.type === associatedProperty.event.toLowerCase()
-        ))
-        && isWithinTimeframe(segment.days, activeTimeframe)
-        && matchesSearchFilter(segment)
-      ))
-      return {
-        ...tenant,
-        segments,
-        total: segments.reduce((total, segment) => total + segment.span, 0),
-      }
-    })
-    .filter((tenant) => tenant.total > 0)
-  const getKpiCount = (category, activeTimeframe) => {
-    if (!normalizedSearch && property === 'all' && tenantFilter === 'all') {
-      return category.counts[activeTimeframe]
-    }
-    return getFilteredTenants(activeTimeframe, { forKpi: true }).reduce((total, tenant) => (
-      total + tenant.segments
-        .filter((segment) => segment.type === category.segmentType)
-        .reduce((segmentTotal, segment) => segmentTotal + segment.span, 0)
-    ), 0)
-  }
-  const filteredProperties = getFilteredProperties(timeframe, { respectProperty: false })
-  const filteredTenants = getFilteredTenants(timeframe, { respectTenant: false })
-  const sampleItems = PROPERTY_DEADLINES.filter((item) => (
-    item.event === selectedCategory.sampleEvent
-    && (property === 'all' || item.name === property)
-    && (tenantFilter === 'all' || item.tenant === tenantFilter)
-  ))
-  const activeCategoryCount = getKpiCount(selectedCategory, timeframe)
+  const activeCategoryCount = data?.counts?.[selectedCategory.key] ?? 0
   const activeTimeframe = TIMEFRAMES.find((option) => option.value === timeframe).label
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const timeout = window.setTimeout(async () => {
+      setLoading(true)
+      setError('')
+      try {
+        const response = await fetchCriticalDates({
+          search: searchText,
+          propertyId: property,
+          tenantId: tenantFilter,
+          timeframe,
+          signal: controller.signal,
+        })
+        setData(response)
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(requestError.message || 'Unable to load critical dates.')
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }, searchText ? 250 : 0)
+
+    return () => {
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [searchText, property, tenantFilter, timeframe, retryCount])
 
   const closeModal = () => {
     setIsModalOpen(false)
@@ -456,6 +518,11 @@ function CriticalDatesPage() {
     setSelectedCategory(category)
     lastTriggerRef.current = trigger
     setIsModalOpen(true)
+  }
+
+  const openLeaseDetails = (leaseId) => {
+    setIsModalOpen(false)
+    navigate(`/contracts?leaseId=${encodeURIComponent(String(leaseId))}`)
   }
 
   useEffect(() => {
@@ -476,7 +543,9 @@ function CriticalDatesPage() {
     setTimeframe('14')
   }
 
-  const updateTimeframeCounts = (value) => setTimeframe(value)
+  const dismissTooltip = (anchor) => {
+    setActiveTooltip((current) => (current?.anchor === anchor ? null : current))
+  }
 
   return (
     <AppShell>
@@ -499,21 +568,21 @@ function CriticalDatesPage() {
           <div className="critical-filter-controls">
             <select aria-label="Property" value={property} onChange={(event) => setProperty(event.target.value)}>
               <option value="all">All Properties</option>
-              {PROPERTY_FILTER_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+              {propertyOptions.map((option) => (
+                <option key={option.id} value={option.id}>{option.label}</option>
               ))}
             </select>
             <select aria-label="Tenant" value={tenantFilter} onChange={(event) => setTenantFilter(event.target.value)}>
               <option value="all">All Tenants</option>
-              {TENANT_DEADLINES.map((tenant) => (
-                <option key={tenant.name} value={tenant.name}>{tenant.name}</option>
+              {tenantOptions.map((tenant) => (
+                <option key={tenant.id} value={tenant.id}>{tenant.label}</option>
               ))}
             </select>
             <select
               className="critical-timeframe-select"
               aria-label="Timeframe"
               value={timeframe}
-              onChange={(event) => updateTimeframeCounts(event.target.value)}
+              onChange={(event) => setTimeframe(event.target.value)}
             >
               {TIMEFRAMES.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -527,21 +596,83 @@ function CriticalDatesPage() {
           {KPI_CATEGORIES.map((category) => (
             <KpiCard
               category={category}
-              counts={Object.fromEntries(TIMEFRAMES.map(({ value }) => (
-                [value, getKpiCount(category, value)]
-              )))}
-              timeframe={timeframe}
+              count={error ? '—' : data?.counts?.[category.key] ?? 0}
               onOpen={openModal}
-              key={category.eventType}
+              loading={loading}
+              key={category.key}
             />
           ))}
         </section>
 
-        <section className="critical-chart-grid" aria-label="Critical date analytics">
-          <RevenuePropertiesChart properties={filteredProperties} timeframe={timeframe} />
-          <TenantDeadlinesChart tenants={filteredTenants} />
-          <HorizonChart />
-        </section>
+        {error ? (
+          <section className="critical-data-error" role="alert">
+            <p>{error}</p>
+            <button type="button" onClick={() => setRetryCount((count) => count + 1)}>Retry</button>
+          </section>
+        ) : (
+          <section className="critical-chart-grid" aria-label="Critical date analytics" aria-busy={loading}>
+            <RevenuePropertiesChart
+              properties={data?.highRevenueProperties || []}
+              totalExposure={data?.totalExposure || 0}
+              timeframe={timeframe}
+              loading={loading}
+              selectedProperty={property}
+              onPropertyChange={setProperty}
+              onTooltipChange={setActiveTooltip}
+              onTooltipDismiss={dismissTooltip}
+            />
+            <TenantDeadlinesChart
+              tenants={data?.topTenants || []}
+              totalEvents={data?.totalTenantEvents || 0}
+              loading={loading}
+              selectedTenant={tenantFilter}
+              onTenantChange={setTenantFilter}
+              onTooltipChange={setActiveTooltip}
+              onTooltipDismiss={dismissTooltip}
+            />
+            <HorizonChart
+              horizons={data?.horizons || []}
+              totalEvents={data?.totalEvents || 0}
+              immediateEvents={data?.immediateEvents || 0}
+              loading={loading}
+              onTooltipChange={setActiveTooltip}
+              onTooltipDismiss={dismissTooltip}
+            />
+          </section>
+        )}
+        {!error && activeTooltip?.type === 'property' && (
+          <CriticalChartTooltip anchor={activeTooltip.anchor}>
+            <strong>{activeTooltip.property.name}</strong>
+            <span>${((activeTooltip.property.rent || 0) / 1000).toFixed(1)}K/mo monthly rent roll</span>
+            <span>Nearest event: {activeTooltip.property.event}</span>
+            <span>{activeTooltip.property.days} days until deadline</span>
+            <span>{String(activeTooltip.property.propertyId) === String(property) ? 'Click to clear filter' : 'Click to filter'}</span>
+          </CriticalChartTooltip>
+        )}
+        {!error && activeTooltip?.type === 'tenant' && (
+          <CriticalChartTooltip anchor={activeTooltip.anchor}>
+            <strong>{activeTooltip.tenant.name}</strong>
+            <span>{activeTooltip.tenant.total} total deadlines</span>
+            {TENANT_EVENT_TYPES
+              .filter(([type]) => (activeTooltip.tenant.counts?.[type] || 0) > 0)
+              .map(([type, label]) => (
+                <span key={type}>{label}: {activeTooltip.tenant.counts[type]}</span>
+              ))}
+            {activeTooltip.tenant.tenantId != null && (
+              <span>{String(activeTooltip.tenant.tenantId) === String(tenantFilter) ? 'Click to clear filter' : 'Click to filter'}</span>
+            )}
+          </CriticalChartTooltip>
+        )}
+        {!error && activeTooltip?.type === 'horizon' && (
+          <CriticalChartTooltip anchor={activeTooltip.anchor}>
+            <strong>{activeTooltip.horizon.label}</strong>
+            <span>{activeTooltip.horizon.count.toLocaleString('en-US')} dates</span>
+            <span>{data?.totalEvents > 0
+              ? `${((activeTooltip.horizon.count / data.totalEvents) * 100).toFixed(1)}% of total`
+              : '0.0% of total'}
+            </span>
+          </CriticalChartTooltip>
+        )}
       </main>
 
       {isModalOpen && (
@@ -573,29 +704,44 @@ function CriticalDatesPage() {
               <div className="critical-modal-metrics">
                 <div className="critical-modal-metric">
                   <span>Upcoming count</span>
-                  <strong>{activeCategoryCount}</strong>
+                  <strong>{error ? '—' : loading ? '…' : activeCategoryCount}</strong>
                 </div>
                 <div className="critical-modal-metric">
                   <span>Active timeframe</span>
                   <strong>{activeTimeframe}</strong>
                 </div>
               </div>
-              <section className="critical-modal-upcoming" aria-labelledby="critical-modal-upcoming-title">
+              <section
+                className="critical-modal-upcoming"
+                aria-labelledby="critical-modal-upcoming-title"
+                aria-busy={loading}
+              >
                 <h3 id="critical-modal-upcoming-title">Sample upcoming items</h3>
-                {sampleItems.length > 0 ? (
+                {error ? (
+                  <p className="critical-modal-empty" role="alert">{error}</p>
+                ) : loading ? (
+                  <p className="critical-modal-empty">Loading matching items…</p>
+                ) : sampleItems.length > 0 ? (
                   <ul>
-                    {sampleItems.map((item) => (
-                      <li key={item.name}>
-                        <span className="critical-modal-item-details">
-                          <strong>{item.name}</strong>
-                          <span>{item.event} · Due in {item.days} days</span>
-                        </span>
-                        <strong>${(item.rent / 1000).toFixed(1)}K/mo</strong>
+                    {sampleItems.map((item, index) => (
+                      <li key={`${item.eventKey || selectedCategory.key}-${item.leaseId ?? 'lease'}-${item.id ?? index}-${index}`}>
+                        <button
+                          type="button"
+                          className="critical-modal-item-button"
+                          onClick={() => openLeaseDetails(item.leaseId)}
+                          disabled={item.leaseId == null}
+                        >
+                          <span className="critical-modal-item-details">
+                            <strong>{item.propertyName || 'Property unavailable'} · {item.tenantName || 'Tenant unavailable'}</strong>
+                            <span>{item.event} · Due in {item.days} days</span>
+                          </span>
+                          <strong>${((item.rent || 0) / 1000).toFixed(1)}K/mo</strong>
+                        </button>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="critical-modal-empty">No sample items match these filters.</p>
+                  <p className="critical-modal-empty">No upcoming items match these filters.</p>
                 )}
               </section>
               <div className="critical-modal-actions">
