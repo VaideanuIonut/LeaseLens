@@ -753,7 +753,17 @@
 
 .details-identity {
   min-height: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
   margin-top: -1px;
+}
+
+.details-page-note {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 14px;
 }
 
 .details-identity .contract-status {

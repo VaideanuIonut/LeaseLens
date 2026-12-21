@@ -8,8 +8,10 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import AppShell from '../dashboard/components/AppShell'
 import {
+  fetchContractPageIndex,
   fetchContractDetail,
   fetchContractsPage,
   fetchProperties,
@@ -130,7 +132,7 @@ function LoadingRows() {
   ))
 }
 
-function ContractDetails({ contract, loading, error, onRetry, onClose }) {
+function ContractDetails({ contract, loading, error, onRetry, onClose, isOffCurrentPage }) {
   if (loading) {
     return (
       <aside className="contract-details-card" aria-label="Contract details loading">
@@ -171,6 +173,7 @@ function ContractDetails({ contract, loading, error, onRetry, onClose }) {
         <span className={`contract-status contract-status-${statusClass(contract.status)}`}>
           {contract.status === 'ACTIVE' ? 'Active' : readableStatus(contract.status)}
         </span>
+        {isOffCurrentPage && <span className="details-page-note">Not on current page</span>}
       </div>
 
       <section className="details-metrics" aria-label="Contract rent metrics">
@@ -248,6 +251,8 @@ function ContractDetails({ contract, loading, error, onRetry, onClose }) {
 }
 
 function ContractsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const selectedLeaseId = searchParams.get('leaseId')
   const [searchText, setSearchText] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [status, setStatus] = useState('ALL')
@@ -256,11 +261,12 @@ function ContractsPage() {
   const [page, setPage] = useState(0)
   const [size, setSize] = useState(10)
   const [pageData, setPageData] = useState(null)
-  const [selectedContractId, setSelectedContractId] = useState(null)
+  const [selectedContractIdState, setSelectedContractIdState] = useState(null)
   const [properties, setProperties] = useState([])
   const [propertiesError, setPropertiesError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
   const [listError, setListError] = useState('')
+  const [pageLookupError, setPageLookupError] = useState('')
   const [detail, setDetail] = useState(null)
   const [detailError, setDetailError] = useState('')
   const [resolvedDetailId, setResolvedDetailId] = useState(null)
@@ -268,11 +274,56 @@ function ContractsPage() {
   const [listRetryToken, setListRetryToken] = useState(0)
   const [detailRetryToken, setDetailRetryToken] = useState(0)
   const didAutoSelect = useRef(false)
+  const handledLeaseIdRef = useRef(null)
+  const selectedContractId = selectedContractIdState
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchText.trim()), 300)
     return () => window.clearTimeout(timer)
   }, [searchText])
+
+  useEffect(() => {
+    if (!selectedLeaseId) {
+      handledLeaseIdRef.current = null
+      return
+    }
+    if (handledLeaseIdRef.current === selectedLeaseId) return
+
+    handledLeaseIdRef.current = selectedLeaseId
+    const matchingContract = pageData?.content?.find(
+      (contract) => String(contract.id) === String(selectedLeaseId),
+    )
+    setDetailError('')
+    setResolvedDetailId(null)
+    setPageLookupError('')
+    setSelectedContractIdState(matchingContract?.id ?? selectedLeaseId)
+  }, [selectedLeaseId, pageData])
+
+  useEffect(() => {
+    if (!selectedLeaseId) return undefined
+
+    const controller = new AbortController()
+    fetchContractPageIndex({
+      leaseId: selectedLeaseId,
+      search: debouncedSearch,
+      status,
+      propertyId,
+      termLength,
+      size,
+      signal: controller.signal,
+    })
+      .then((targetPage) => {
+        if (controller.signal.aborted) return
+        setPageLookupError('')
+        setPage(targetPage)
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        setPageLookupError(error.message || 'Unable to locate this contract in the list.')
+      })
+
+    return () => controller.abort()
+  }, [selectedLeaseId, debouncedSearch, status, propertyId, termLength, size])
 
   const requestKey = useMemo(
     () => JSON.stringify([debouncedSearch, status, propertyId, termLength, page, size, listRetryToken]),
@@ -295,8 +346,9 @@ function ContractsPage() {
         if (controller.signal.aborted) return
         setPageData(data)
         setListError('')
-        setSelectedContractId((currentId) => {
-          if (currentId && data.content.some((contract) => contract.id === currentId)) return currentId
+        setSelectedContractIdState((currentId) => {
+          if (handledLeaseIdRef.current != null) return currentId
+          if (currentId != null && data.content.some((contract) => String(contract.id) === String(currentId))) return currentId
           if (!didAutoSelect.current) {
             didAutoSelect.current = true
             return data.content[0]?.id ?? null
@@ -344,6 +396,20 @@ function ContractsPage() {
     return () => controller.abort()
   }, [selectedContractId, detailRetryToken])
 
+  useEffect(() => {
+    if (
+      selectedLeaseId == null
+      || loading
+      || !pageData
+      || selectedContractId == null
+      || String(selectedContractId) !== String(selectedLeaseId)
+    ) return
+
+    const row = Array.from(document.querySelectorAll('.contracts-table [data-contract-id]'))
+      .find((element) => element.dataset.contractId === String(selectedContractId))
+    row?.scrollIntoView?.({ block: 'center', behavior: 'smooth' })
+  }, [selectedLeaseId, selectedContractId, pageData, loading])
+
   const retryContracts = () => {
     setListError('')
     setListRetryToken((token) => token + 1)
@@ -354,8 +420,16 @@ function ContractsPage() {
   const pageNumbers = getPageNumbers(page, totalPages)
   const visibleStart = totalElements ? page * size + 1 : 0
   const visibleEnd = Math.min((page + 1) * size, totalElements)
-  const selectedListItem = pageData?.content?.find((contract) => contract.id === selectedContractId)
-  const detailLoading = selectedContractId != null && resolvedDetailId !== selectedContractId
+  const selectedListItem = selectedContractId == null
+    ? null
+    : pageData?.content?.find((contract) => String(contract.id) === String(selectedContractId))
+  const isOffCurrentPage = selectedContractId != null
+    && !loading
+    && pageData != null
+    && !pageData.content?.some((contract) => String(contract.id) === String(selectedContractId))
+  const detailLoading = selectedContractId != null && (
+    resolvedDetailId == null || String(resolvedDetailId) !== String(selectedContractId)
+  )
 
   const resetFilters = () => {
     setSearchText('')
@@ -387,14 +461,26 @@ function ContractsPage() {
     setPage(0)
   }
 
+  const clearLeaseIdFromUrl = () => {
+    if (selectedLeaseId == null) return
+    setPageLookupError('')
+    setSearchParams((currentParams) => {
+      const nextParams = new URLSearchParams(currentParams)
+      nextParams.delete('leaseId')
+      return nextParams
+    }, { replace: true })
+  }
+
   const selectContract = (contract) => {
-    if (selectedContractId === contract.id) {
-      setSelectedContractId(null)
+    if (selectedContractId != null && String(selectedContractId) === String(contract.id)) {
+      setSelectedContractIdState(null)
+      clearLeaseIdFromUrl()
       return
     }
     setResolvedDetailId(null)
     setDetailError('')
-    setSelectedContractId(contract.id)
+    setSelectedContractIdState(contract.id)
+    clearLeaseIdFromUrl()
   }
 
   const showPlaceholder = (feature) => {
@@ -475,6 +561,7 @@ function ContractsPage() {
           <button type="button" className="contracts-reset-button" onClick={resetFilters}>Reset</button>
         </section>
         {propertiesError && <p className="contracts-property-warning" role="status">{propertiesError}</p>}
+        {selectedLeaseId && pageLookupError && <p className="contracts-property-warning" role="status">{pageLookupError}</p>}
 
         {listError && resolvedRequestKey === requestKey && (
           <div className="contracts-error" role="alert">
@@ -501,8 +588,9 @@ function ContractsPage() {
                   {loading ? <LoadingRows /> : pageData?.content?.map((contract) => (
                     <tr
                       key={contract.id}
-                      className={selectedContractId === contract.id ? 'contract-row selected' : 'contract-row'}
-                      aria-selected={selectedContractId === contract.id}
+                      data-contract-id={String(contract.id)}
+                      className={selectedContractId != null && String(selectedContractId) === String(contract.id) ? 'contract-row selected' : 'contract-row'}
+                      aria-selected={selectedContractId != null && String(selectedContractId) === String(contract.id)}
                       tabIndex={0}
                       onClick={() => selectContract(contract)}
                       onKeyDown={(event) => {
@@ -614,15 +702,19 @@ function ContractsPage() {
 
           {selectedContractId != null && (
             <ContractDetails
-              contract={detail?.id === selectedContractId ? detail : null}
+              contract={detail?.id != null && selectedContractId != null && String(detail.id) === String(selectedContractId) ? detail : null}
               loading={detailLoading}
-              error={resolvedDetailId === selectedContractId ? detailError : ''}
+              error={selectedContractId != null && resolvedDetailId != null && String(resolvedDetailId) === String(selectedContractId) ? detailError : ''}
+              isOffCurrentPage={isOffCurrentPage}
               onRetry={() => {
                 setResolvedDetailId(null)
                 setDetailError('')
                 setDetailRetryToken((token) => token + 1)
               }}
-              onClose={() => setSelectedContractId(null)}
+              onClose={() => {
+                setSelectedContractIdState(null)
+                clearLeaseIdFromUrl()
+              }}
             />
           )}
         </section>

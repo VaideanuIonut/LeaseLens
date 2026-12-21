@@ -40,6 +40,48 @@ export function fetchContractsPage({
 }
 
 /**
+ * @param {{
+ *   leaseId: string | number,
+ *   search?: string,
+ *   status?: string,
+ *   propertyId?: string,
+ *   termLength?: string,
+ *   size?: number,
+ *   sort?: string,
+ *   signal?: AbortSignal
+ * }} options
+ * @returns {Promise<number>}
+ */
+export async function fetchContractPageIndex({
+  leaseId,
+  search,
+  status = 'ALL',
+  propertyId,
+  termLength = 'ALL',
+  size = 10,
+  sort,
+  signal,
+}) {
+  const params = new URLSearchParams({
+    status,
+    termLength,
+    size: String(size),
+  })
+  if (search?.trim()) params.set('search', search.trim())
+  if (propertyId) params.set('propertyId', propertyId)
+  if (sort) params.set('sort', sort)
+
+  const response = await getJson(
+    `/api/contracts/${encodeURIComponent(String(leaseId))}/page?${params.toString()}`,
+    { signal },
+  )
+  if (!Number.isInteger(response.page) || response.page < 0) {
+    throw new Error('The contracts service returned an invalid page index.')
+  }
+  return response.page
+}
+
+/**
  * @param {number} id
  * @param {{signal?: AbortSignal}} options
  * @returns {Promise<ContractDetailResponseDto>}

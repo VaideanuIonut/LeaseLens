@@ -109,6 +109,40 @@ class ContractsServiceTest {
     }
 
     @Test
+    void pageLookupUsesTheAuthenticatedManagerFiltersAndPageSize() {
+        when(contractsQueryRepository.findPageForLease(
+                eq(42), eq(13), eq(null), eq("ALL"), eq(null), eq("ALL"),
+                any(LocalDate.class), any(Pageable.class)))
+                .thenReturn(Optional.of(2));
+
+        int page = service.findContractPage(13, null, null, null, null, 10, null);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(contractsQueryRepository).findPageForLease(
+                eq(42), eq(13), eq(null), eq("ALL"), eq(null), eq("ALL"),
+                any(LocalDate.class), pageableCaptor.capture());
+        assertEquals(2, page);
+        assertEquals(10, pageableCaptor.getValue().getPageSize());
+        assertEquals(0, pageableCaptor.getValue().getPageNumber());
+        assertEquals(Sort.Direction.ASC,
+                pageableCaptor.getValue().getSort().getOrderFor("endDate").getDirection());
+    }
+
+    @Test
+    void pageLookupReturnsNotFoundWhenLeaseIsNotInTheRequestedResults() {
+        when(contractsQueryRepository.findPageForLease(
+                eq(42), eq(13), eq(null), eq("ALL"), eq(null), eq("ALL"),
+                any(LocalDate.class), any(Pageable.class)))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> service.findContractPage(13, null, null, null, null, 10, null));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+    }
+
+    @Test
     void listLabelsFutureDatedActiveLeaseAsUpcoming() {
         LocalDate today = LocalDate.now();
         Lease lease = new Lease(13, 5, 6, today.plusDays(30), today.plusDays(200),

@@ -1,6 +1,7 @@
 package com.leaselens.backend.controller;
 
 import com.leaselens.backend.dto.ContractDetailResponseDto;
+import com.leaselens.backend.dto.ContractPageLookupResponseDto;
 import com.leaselens.backend.dto.ContractsPageResponseDto;
 import com.leaselens.backend.service.ContractsService;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +29,19 @@ public class ContractsController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String sort) {
         return contractsService.findContracts(search, status, propertyId, termLength, page, size, sort);
+    }
+
+    @GetMapping("/{id}/page")
+    public ContractPageLookupResponseDto findContractPage(
+            @PathVariable Integer id,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "ALL") String status,
+            @RequestParam(required = false) Integer propertyId,
+            @RequestParam(defaultValue = "ALL") String termLength,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String sort) {
+        return new ContractPageLookupResponseDto(
+                contractsService.findContractPage(id, search, status, propertyId, termLength, size, sort));
     }
 
     @GetMapping("/{id}")
